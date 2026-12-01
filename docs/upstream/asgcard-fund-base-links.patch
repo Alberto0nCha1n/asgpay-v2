@@ -1,0 +1,95 @@
+--- a/index.js
++++ b/index.js
+@@ -5,6 +5,17 @@
+ const ASG_PAY_BASE_URL = 'https://fund.asgcard.dev';
+ const ALLOWED_TOKENS = ['USDC', 'USDT', 'XLM', 'SOL', 'ETH', 'BTC', 'DAI', 'EURC'];
+ const STELLAR_ADDR_RE = /^G[A-Z2-7]{55}$/;
++const EVM_ADDR_RE = /^0x[0-9a-fA-F]{40}$/;
++// Base (0x) links are served by the ASG Pay Fund app (Wert card checkout + USDC on Base).
++const BASE_FUND_URL = 'https://asgpay-fund.vercel.app';
++const BASE_TOKENS = ['USDC'];
++
++function detectChain(addr, toChain) {
++  const c = typeof toChain === 'string' ? toChain.trim().toLowerCase() : '';
++  if (c === 'base' || c === '8453' || c === 'eip155:8453') return 'Base';
++  if (c === 'stellar') return 'Stellar';
++  return EVM_ADDR_RE.test(String(addr || '').trim()) ? 'Base' : 'Stellar';
++}
+ const MIN_AMOUNT = 0.01;
+ const MAX_AMOUNT = 1_000_000;
+ 
+@@ -15,10 +26,16 @@
+   return input.replace(/<[^>]*>/g, '').replace(/[&<>"']/g, '').slice(0, maxLen);
+ }
+ 
+-function validateAddress(addr) {
++function validateAddress(addr, chain = 'Stellar') {
+   if (!addr || typeof addr !== 'string') {
+     return { ok: false, error: 'toAddress is required' };
+   }
++  if (chain === 'Base') {
++    // Format check only (zero deps). The fund page enforces the EIP-55 checksum.
++    return EVM_ADDR_RE.test(addr.trim())
++      ? { ok: true }
++      : { ok: false, error: 'Invalid Base address — must be 0x followed by 40 hex chars' };
++  }
+   if (!STELLAR_ADDR_RE.test(addr)) {
+     return {
+       ok: false,
+@@ -51,7 +68,8 @@
+  * Generate an ASG Pay payment link.
+  *
+  * @param {Object} options
+- * @param {string} options.toAddress     — Stellar public key (G..., 56 chars). Required.
++ * @param {string} options.toAddress     — Stellar public key (G..., 56 chars) or Base 0x address. Required.
++ * @param {string} [options.toChain]     — 'Stellar' or 'Base' (auto-detected from the address).
+  * @param {number} [options.toAmount=50] — Amount in token units (0.01 – 1,000,000).
+  * @param {string} [options.agentName]   — Display name for the agent (max 64 chars).
+  * @param {string} [options.toToken]     — Token: USDC, USDT, XLM, SOL, ETH, BTC, DAI, EURC.
+@@ -60,10 +78,11 @@
+  * @returns {Promise<{url: string, params: Object}>}
+  */
+ export async function generateFundLink(options = {}) {
+-  const { toAddress, agentName, toToken, toAmount, redirectUrl, useApi } = options;
++  const { toAddress, agentName, toToken, toAmount, redirectUrl, useApi, toChain } = options;
++  const chain = detectChain(toAddress, toChain);
+ 
+   // ── Server-validated mode ──
+-  if (useApi) {
++  if (useApi && chain === 'Stellar') {
+     const body = { toAddress, toAmount, toToken, agentName, redirectUrl };
+     const res = await fetch(`${ASG_PAY_BASE_URL}/api/generate-link`, {
+       method: 'POST',
+@@ -78,15 +97,15 @@
+   }
+ 
+   // ── Local generation (default, offline-capable) ──
+-  const addrCheck = validateAddress(toAddress);
++  const addrCheck = validateAddress(toAddress, chain);
+   if (!addrCheck.ok) throw new Error(addrCheck.error);
+ 
+   const params = {
+     agentName: sanitize(agentName || 'Agent'),
+-    toAddress,
++    toAddress: chain === 'Base' ? toAddress.trim() : toAddress,
+     toAmount: normalizeAmount(toAmount),
+-    toToken: normalizeToken(toToken),
+-    toChain: 'Stellar',
++    toToken: chain === 'Base' ? (BASE_TOKENS.includes(normalizeToken(toToken)) ? normalizeToken(toToken) : 'USDC') : normalizeToken(toToken),
++    toChain: chain,
+     redirectUrl: validateRedirectUrl(redirectUrl),
+   };
+ 
+@@ -95,10 +114,11 @@
+   sp.set('toAddress', params.toAddress);
+   sp.set('toAmount', String(params.toAmount));
+   sp.set('toToken', params.toToken);
++  if (chain === 'Base') sp.set('toChain', 'Base');
+   if (params.redirectUrl) sp.set('redirectUrl', params.redirectUrl);
+ 
+   return {
+-    url: `${ASG_PAY_BASE_URL}/?${sp.toString()}`,
++    url: `${chain === 'Base' ? BASE_FUND_URL : ASG_PAY_BASE_URL}/?${sp.toString()}`,
+     params,
+   };
+ }

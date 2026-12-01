@@ -1,0 +1,35 @@
+# dependencies
+node_modules/
+
+# build output
+.next/
+.output/
+.nitro/
+.eve/
+dist/
+build/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Vercel
+.vercel/
+
+# secrets: only *.example files are tracked
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+
+# logs and OS junk
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# editors
+.idea/
+.vscode/

@@ -21,6 +21,9 @@ Times are US Pacific (PST). Where a time is given, it comes from file timestamps
 | **A sandbox-only demo** | The demo agent's wallet is an ephemeral test wallet. The funding link it creates is always `mode=sandbox`, so completing it can only use Wert's test checkout. No real money moves in the demo. |
 | **eve with a scripted model** | There was no AI Gateway key available. `agent/agent.ts` has a deterministic scripted model that calls the same five tools, so the demo works without an LLM. With a key, the real model runs and the tools do not change. |
 | **Sandbox links never use production credentials** | On a production deployment, `mode=sandbox` reads only its own `WERT_SANDBOX_*` variables and never falls back to the production key. The demo agent always requests `mode=sandbox`, and the card button refuses to open a non-sandbox checkout on a sandbox link. |
+| **Multichain funding with Bitcoin (Dec 1)** | Asked by Alberto on Dec 1: Wert supports a Bitcoin on-ramp, which is good marketing, and the user or agent should choose the blockchain and the coin. USDC on Base stays the default so existing links keep working. |
+| **No swaps or bridges in ASG Pay Fund (Dec 1)** | The v1 swap and bridge code is not in the published `@asgcard/pay` package and needs OKX OnchainOS credentials and a signer. Exposing it would claim something that does not work here. |
+| **Spend policies as a check API (Dec 1)** | Asked by Alberto on Dec 1. ASG Pay Fund does not make payments, so the policy is enforced by the agent or wallet asking `/check` before paying. This is stated in the UI, API and agent docs. |
 | **Real policy engine, simulated rails** | The spending policy uses the real `PolicyEngine` from `@asgcard/pay` (fail-closed). Card issuing and on-chain settlement are simulated and labelled DEMO everywhere. |
 
 ## Timeline
@@ -50,6 +53,35 @@ Times are US Pacific (PST). Where a time is given, it comes from file timestamps
 
 - The ASG Pay section (live link, MCP URL, REST path and `/llms.txt`) was added to the description of ASG Compute's Luma event for agents, so agents attending can test ASG Pay.
 - Alberto asked for this repository and for the development to be documented. The code was copied from the two build folders, secrets were excluded, and the docs were written from the code and the records above.
+- The repository was pushed to GitHub as a private repo (`Alberto0nCha1n/asgpay-v2`).
+
+### Dec 1, 2026: multichain and Bitcoin
+
+At 17:47 PST Alberto asked to make ASG Pay Fund multi-coin and multi-network, mainly to add Bitcoin because Wert has a Bitcoin on-ramp, to let the user or agent pick the blockchain and the coin, and to check the v1 swap and multichain skill. Shortly after, he asked for agent spend policies in the same update. Work was done on the branch `feat/multichain-btc`.
+
+**v1 audit** (repos `ASGCompute-ows-agent-pay` and `asg-pay-public`, npm `@asgcard/pay` 0.3.0):
+
+- `@asgcard/pay` has payment adapters for EVM (Base, Arbitrum, Optimism, Ethereum, Polygon, X Layer and their testnets; Circle USDC addresses), Stellar (XLM, USDC), Solana (SOL, USDC) and Stripe MPP. There is **no Bitcoin**.
+- Swap and bridge code exists only in the repository source (`src/providers/onchainos.ts`, an OKX OnchainOS DEX aggregator, and `src/providers/bridge.ts`). Both need OnchainOS API credentials and a signer, and **neither is in the published npm package** (the 0.3.0 tarball has no `providers/` folder).
+- Uniswap V3 swaps appear only in a hackathon example (`examples/xlayer-uniswap-agent.ts`) and in README text about a `pay-with-any-token` skill; it is not an SDK API.
+- `asg-pay-public` is documentation only (the Stellar-settled gateway at fund.asgcard.dev with a Wormhole bridge); its source is not in the repo.
+- Reused: the fail-closed `PolicyEngine` (per-transaction cap, budget, destination allowlist) and the USDC contract addresses. The request-URI builders in v1 have no Bitcoin, so BIP-21 was written here.
+
+**Wert findings** ([supported coins and blockchains](https://docs.wert.io/docs/supported-coins-and-blockchains), [fiat on-ramp](https://docs.wert.io/docs/fiat-onramp)):
+
+- Production has `BTC` on `bitcoin`, and USDC, ETH, USDT, POL and SOL on the networks used here.
+- The sandbox has **no BTC** and no USDC on these networks; it uses its Test Token `TT` and testnet native coins.
+- The minimum `currency_amount` is $1, or **$30 for BTC**.
+
+**Built:**
+
+- `lib/assets.ts`: a registry of 6 networks and 12 network/coin pairs with contract addresses, CAIP-2 IDs, explorers and the Wert production and sandbox codes per pair.
+- Address validation per network in `lib/chains.ts`: Bitcoin mainnet (bech32 BIP-173, bech32m BIP-350 for Taproot, Base58Check), Solana (base58, 32 bytes), EVM (EIP-55). Payment URIs: EIP-681 (ERC-20 and native), BIP-21, Solana Pay.
+- Links, the Wert session route, the REST API and the MCP tool accept a network and a coin, or `ANY` to let the payer choose. The page has a network and coin picker and a coin switcher.
+- Spend policies: `/policy` page, `/api/policies` REST routes and 4 MCP tools, stored in a private Vercel Blob store (`asgpay-fund-policies`, created for the `asgpay-fund` project), with the `@asgcard/pay` `PolicyEngine` for the per-transaction cap, allowlist and rolling limits.
+- Updated agent docs (`/agents.md`, `/llms.txt`, `/openapi.json` 0.3.0) and the "Connect your agent" panel.
+
+**Tested without real money:** local tests of every validation path and policy decision; the card checkout was only tested in the Wert sandbox and stopped at the payment step. BTC card checkout cannot be tested in the sandbox.
 
 ## Problems and how they were fixed
 
@@ -77,12 +109,25 @@ The Vercel connector used for deploying accepted at most 4 files per call. **Fix
 
 The session expires after 30 seconds, so the page creates a new session on each click instead of on page load.
 
+### Wert sandbox has no BTC
+
+Sandbox BTC links cannot offer a card checkout. **Fix:** the API returns `cardAvailable: false` and the page says that card checkout for BTC works on production links only. The production BTC checkout is unverified until a real (small) purchase is made on purpose.
+
+### Volatile coins and amounts
+
+There is no price oracle, so a link cannot convert $50 into an exact BTC, ETH, POL or SOL amount. **Fix:** stablecoin URIs carry the exact amount; for volatile coins the page shows "send about $X worth" and leaves the amount to the payer's wallet. Wert's card checkout converts USD itself.
+
+### `@asgcard/pay` in the funding app
+
+The same packaging problem as in the demo. **Fix:** `lib/policy.ts` loads only `dist/cjs/policy.js` with `createRequire`; `next.config.ts` marks the package as external and adds the needed files to the function traces. If the engine cannot load, every check is denied.
+
 ## Security posture
 
 - No secrets in the repo; only `.env.example` files with empty placeholders. Wert credentials are server-side environment variables.
 - Funding links are stateless; the verify-the-address note is shown in the UI, REST and MCP responses.
 - The demo is sandbox-only.
 - Same-origin check and size limits on the Wert session route; best-effort per-instance rate limits on the API.
+- Spend-policy tokens are random, shown once, stored only as SHA-256 hashes and compared in constant time. The Blob store is private.
 
 ## Next steps
 
@@ -92,4 +137,7 @@ The session expires after 30 seconds, so the page creates a new session on each 
 - **Custom domain** for the funding app and the demo (both currently use `*.vercel.app`; the domain must also be allowed in Wert).
 - **Upstream fixes:** the `@asgcard/pay` ESM bug and Base support in `fund.asgcard.dev` / `@asgcard/fund`.
 - **Real card issuing and settlement** in the demo (needs `@asgcard/sdk` and an ASG API key).
+- **Wert partner settings for new coins:** confirm with Wert that BTC (and ETH, USDT, POL, SOL, and USDC on the other networks) is enabled for the ASG Pay partner account before promoting the multichain update.
+- **Wire spend policies into the agent demo** so `pay_402` calls `/api/policies/{id}/check` instead of its in-session engine, and add an owner-approval flow for `require_approval`.
+- **Swaps:** if wanted, publish the v1 OnchainOS swap and bridge providers in `@asgcard/pay` first, then expose them.
 - Fill in a license for this repo.

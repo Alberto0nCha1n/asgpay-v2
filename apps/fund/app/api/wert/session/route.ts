@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { validateAmount, validateEvmAddress } from "@/lib/chains";
-import { limits, wertConfig } from "@/lib/config";
+import { validateAmount } from "@/lib/chains";
+import { getAsset } from "@/lib/assets";
+import { assetLimits, wertConfig, wertTarget } from "@/lib/config";
+import { resolveTarget } from "@/lib/links";
 import { rateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -32,13 +34,15 @@ export async function POST(req: NextRequest) {
     return json({ error: "Invalid JSON body." }, 400);
   }
 
-  const addr = validateEvmAddress(typeof body.toAddress === "string" ? body.toAddress : "");
-  if (!addr.ok) return json({ error: addr.error }, 400);
-  const amt = validateAmount(typeof body.toAmount === "string" || typeof body.toAmount === "number" ? body.toAmount : "", limits());
+  const t = resolveTarget({ toAddress: body.toAddress, toToken: body.toToken ?? "", toChain: body.toChain ?? "" });
+  if (!t.ok) return json({ error: t.error }, 400);
+  const { network, asset, address } = t.target;
+  const amt = validateAmount(typeof body.toAmount === "string" || typeof body.toAmount === "number" ? body.toAmount : "", assetLimits(getAsset(network, asset)));
   if (!amt.ok) return json({ error: amt.error }, 400);
-  if (body.toToken !== undefined && String(body.toToken).toUpperCase() !== "USDC") return json({ error: "Only USDC on Base is supported." }, 400);
 
   const cfg = wertConfig(body.mode === "sandbox" ? "sandbox" : null);
+  const target = wertTarget(network, asset, cfg.env);
+  if (!target) return json({ error: cfg.env === "sandbox" ? `Wert's sandbox has no ${asset} on ${network}, so there is no test card checkout for it.` : `Card checkout is not available for ${asset} on ${network}. Use a crypto transfer instead.` }, 400);
   if (!cfg.configured) return json({ error: "Card payments are not configured on this deployment." }, 503);
 
   let res: Response;
@@ -48,10 +52,10 @@ export async function POST(req: NextRequest) {
       headers: { "Content-Type": "application/json", "X-Api-Key": cfg.apiKey },
       body: JSON.stringify({
         flow_type: "simple_full_restrict",
-        wallet_address: addr.address,
+        wallet_address: address,
         currency: "USD",
-        commodity: cfg.commodity,
-        network: cfg.network,
+        commodity: target.commodity,
+        network: target.network,
         currency_amount: amt.amount,
       }),
       signal: AbortSignal.timeout(10_000),
@@ -76,8 +80,8 @@ export async function POST(req: NextRequest) {
     partnerId: cfg.partnerId,
     origin: cfg.widgetOrigin,
     env: cfg.env,
-    commodity: cfg.commodity,
-    network: cfg.network,
+    commodity: target.commodity,
+    network: target.network,
   });
 }
 

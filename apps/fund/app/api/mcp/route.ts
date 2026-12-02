@@ -1,10 +1,32 @@
 import { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
 import { baseUrl, buildFundingLink, clientIp } from "@/lib/links";
+import { supportedSummary } from "@/lib/assets";
+import { checkPayment, createPolicy, ENFORCEMENT_NOTE, getPolicy, publicPolicy, updatePolicy } from "@/lib/policy";
 import { rateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const text = (t: string, data?: Record<string, unknown>) => ({ content: [{ type: "text" as const, text: t }], ...(data ? { structuredContent: data } : {}) });
+const fail = (t: string) => ({ isError: true, content: [{ type: "text" as const, text: t }] });
+
+const NETWORK = z.enum(["Base", "Bitcoin", "Ethereum", "Arbitrum", "Polygon", "Solana"]);
+const ASSET = z.enum(["USDC", "USDT", "ETH", "POL", "SOL", "BTC", "ANY"]);
+
+const policyShape = {
+  agentName: z.string().max(64).describe("Agent the policy belongs to"),
+  wallets: z.array(z.object({ network: NETWORK, address: z.string() })).max(10).optional().describe("The agent's wallets this policy covers"),
+  maxPerTransactionUsd: z.number().positive().describe("Per-transaction cap in USD"),
+  dailyLimitUsd: z.number().positive().optional().describe("Rolling 24-hour limit in USD"),
+  weeklyLimitUsd: z.number().positive().optional().describe("Rolling 7-day limit in USD"),
+  monthlyLimitUsd: z.number().positive().optional().describe("Rolling 30-day limit in USD"),
+  allowedNetworks: z.array(NETWORK).optional().describe("Only these networks (empty = any)"),
+  allowedAssets: z.array(ASSET.exclude(["ANY"])).optional().describe("Only these coins (empty = any)"),
+  allowedRecipients: z.array(z.string()).max(50).optional().describe("Only pay these addresses or merchants (domains). Empty = any"),
+  blockedRecipients: z.array(z.string()).max(50).optional().describe("Never pay these addresses or merchants"),
+  requireApprovalAboveUsd: z.number().positive().optional().describe("Payments above this need the owner's approval"),
+};
 
 const handler = createMcpHandler(
   (server) => {
@@ -13,26 +35,99 @@ const handler = createMcpHandler(
       {
         title: "Create a funding link",
         description:
-          "Create a shareable ASG Pay link that lets a human or another agent fund a Base wallet with USDC (card via Wert, or a direct USDC transfer on Base). Stateless; returns the URL and a QR code URL. Share the URL with the payer. The payer should verify the address.",
+          "Create a shareable ASG Pay link that lets a human or another agent fund a wallet: Bitcoin (BTC), or USDC/ETH/USDT/POL/SOL on Base, Ethereum, Arbitrum, Polygon or Solana. Payer pays by card (Wert) or a direct crypto transfer. Stateless; returns the URL and a QR code URL. Default: USDC on Base. The payer should verify the address.",
         inputSchema: z.object({
           agentName: z.string().max(64).describe("Display name of the agent being funded"),
-          toAddress: z.string().describe("Base wallet address (0x…, EIP-55 checksum or lowercase)"),
-          toAmount: z.number().positive().optional().describe("Amount in USD (default bounds 10–2000). Omit to let the payer choose."),
+          toAddress: z.string().describe("Wallet address on the chosen network: 0x… (EVM), bc1…/1…/3… (Bitcoin mainnet), or a Solana base58 address"),
+          network: NETWORK.optional().describe("Network to fund on. Default Base"),
+          asset: ASSET.optional().describe("Coin to fund. Default USDC (BTC on Bitcoin, USDC on Solana). ANY lets the payer pick a coin on that network"),
+          toAmount: z.number().positive().optional().describe("Amount in USD (default bounds 10–2000; card minimum for BTC is $30). Omit to let the payer choose."),
           memo: z.string().max(140).optional().describe("Optional note shown to the payer"),
+          sandbox: z.boolean().optional().describe("true = Wert sandbox test checkout, crypto transfers disabled. Use for demo/test wallets"),
         }),
       },
-      async ({ agentName, toAddress, toAmount, memo }) => {
-        const r = buildFundingLink({ agentName, toAddress, toAmount, memo, toToken: "USDC", toChain: "Base" }, baseUrl());
-        if (!r.ok) return { isError: true, content: [{ type: "text", text: r.error }] };
+      async ({ agentName, toAddress, network, asset, toAmount, memo, sandbox }) => {
+        const r = buildFundingLink({ agentName, toAddress, toAmount, memo, toToken: asset ?? "", toChain: network ?? "", mode: sandbox ? "sandbox" : undefined }, baseUrl());
+        if (!r.ok) return fail(r.error);
         const { ok: _ok, ...data } = r;
-        return {
-          content: [{ type: "text", text: `Funding link: ${r.url}\nQR: ${r.qrSvgUrl}\n${r.verifyNote}` }],
-          structuredContent: data,
-        };
+        return text(`Funding link (${r.assetChoice === "payer" ? `any coin on ${r.toChain}` : `${r.toToken} on ${r.toChain}`}): ${r.url}\nQR: ${r.qrSvgUrl}\nCard checkout: ${r.cardAvailable ? "available" : "not available in this mode"}\n${r.verifyNote}`, data);
+      },
+    );
+
+    server.registerTool(
+      "list_supported_assets",
+      { title: "List supported networks and coins", description: "Networks, coins, address formats and card (Wert) availability for ASG Pay funding links.", inputSchema: z.object({}) },
+      async () => {
+        const networks = supportedSummary();
+        return text(networks.map((n) => `${n.network}: ${n.assets.map((a) => a.asset).join(", ")}`).join("\n"), { networks });
+      },
+    );
+
+    server.registerTool(
+      "create_spend_policy",
+      {
+        title: "Create a spend policy",
+        description: `Create a spend policy for an agent (per-transaction cap, daily/weekly/monthly limits, allowed networks/coins, allowed or blocked recipients, owner approval above an amount). Returns policyId, ownerToken and agentToken once: keep them secret. ${ENFORCEMENT_NOTE}`,
+        inputSchema: z.object(policyShape),
+      },
+      async (input) => {
+        const r = await createPolicy(input);
+        if (!r.ok) return fail(r.error);
+        return text(`Policy ${r.policy.id} created for ${r.policy.agentName} (storage: ${r.storage}). Save the tokens now; they are not shown again.\nownerToken (keep for the owner): ${r.ownerToken}\nagentToken (give to the agent): ${r.agentToken}`, { policyId: r.policy.id, policy: r.policy, ownerToken: r.ownerToken, agentToken: r.agentToken, storage: r.storage });
+      },
+    );
+
+    server.registerTool(
+      "get_spend_policy",
+      { title: "Read a spend policy", description: "Read a spend policy and what has been spent in the last 24 hours, 7 days and 30 days.", inputSchema: z.object({ policyId: z.string() }) },
+      async ({ policyId }) => {
+        const r = await getPolicy(policyId);
+        if (!r) return fail("Policy not found.");
+        const p = publicPolicy(r);
+        return text(`Policy ${p.id} for ${p.agentName}: max $${p.maxPerTransactionUsd}/tx; spent $${p.spent.last24hUsd} (24h), $${p.spent.last7dUsd} (7d).`, { policy: p });
+      },
+    );
+
+    server.registerTool(
+      "update_spend_policy",
+      {
+        title: "Update a spend policy",
+        description: "Change a spend policy. Needs the ownerToken. Only the fields you pass change.",
+        inputSchema: z.object({ policyId: z.string(), ownerToken: z.string(), ...Object.fromEntries(Object.entries(policyShape).map(([k, v]) => [k, (v as z.ZodType).optional()])) }),
+      },
+      async ({ policyId, ownerToken, ...rest }) => {
+        const r = await updatePolicy(policyId as string, ownerToken as string, rest);
+        if (!r.ok) return fail(r.error);
+        return text(`Policy ${r.policy.id} updated (version ${r.policy.version}).`, { policy: r.policy });
+      },
+    );
+
+    server.registerTool(
+      "check_payment",
+      {
+        title: "Check a payment against a spend policy",
+        description: "Call before paying. Returns decision allow | deny | require_approval with each gate's result. Only pay on allow. With record=true and the agentToken, an allowed payment is added to the spend ledger (counts toward daily/weekly/monthly limits).",
+        inputSchema: z.object({
+          policyId: z.string(),
+          amountUsd: z.number().positive(),
+          recipient: z.string().optional().describe("Address or merchant (domain) being paid"),
+          network: NETWORK.optional(),
+          asset: ASSET.exclude(["ANY"]).optional(),
+          memo: z.string().max(140).optional(),
+          record: z.boolean().optional(),
+          agentToken: z.string().optional().describe("Required when record=true"),
+        }),
+      },
+      async ({ policyId, agentToken, ...p }) => {
+        const r = await checkPayment(policyId, agentToken ?? null, p);
+        if (!r.ok) return fail(r.error);
+        const { ok: _ok, ...data } = r;
+        const failed = r.gates.filter((g) => !g.pass).map((g) => `${g.gate}: ${g.detail}`);
+        return text(`Decision: ${r.decision.toUpperCase()}${failed.length ? `\n${failed.join("\n")}` : ""}${r.recorded ? "\nRecorded in the spend ledger." : ""}`, data);
       },
     );
   },
-  { serverInfo: { name: "asgpay-fund", version: "0.2.0" } },
+  { serverInfo: { name: "asgpay-fund", version: "0.3.0" } },
 );
 
 async function limited(req: Request) {

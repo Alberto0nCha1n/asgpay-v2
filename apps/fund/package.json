@@ -9,8 +9,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@asgcard/pay": "^0.3.0",
     "@modelcontextprotocol/server": "^2.4.0",
     "@noble/hashes": "^1.8.0",
+    "@vercel/blob": "^2.9.0",
     "@wert-io/widget-initializer": "^7.0.7",
     "mcp-handler": "^2.4.0",
     "next": "16.4.6",
@@ -26,5 +28,8 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "typescript": "^5.7.0"
+  },
+  "overrides": {
+    "zod": "$zod"
   }
 }

@@ -1,9 +1,9 @@
 "use client";
 import { useState } from "react";
 
-type Props = { address: string; initialAmount: number | null; min: number; max: number; locked: boolean; configured: boolean; sandbox: boolean; mode: string | null };
+type Props = { address: string; network: string; asset: string; assetLabel: string; initialAmount: number | null; min: number; max: number; locked: boolean; configured: boolean; sandbox: boolean; mode: string | null };
 
-export function CardPay({ address, initialAmount, min, max, locked, configured, sandbox, mode }: Props) {
+export function CardPay({ address, network, asset, assetLabel, initialAmount, min, max, locked, configured, sandbox, mode }: Props) {
   const [amount, setAmount] = useState(initialAmount ? String(initialAmount) : "");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ kind: "info" | "error"; text: string } | null>(null);
@@ -16,7 +16,7 @@ export function CardPay({ address, initialAmount, min, max, locked, configured, 
       const res = await fetch("/api/wert/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ toAddress: address, toAmount: amount, toToken: "USDC", toChain: "base", ...(mode ? { mode } : {}) }),
+        body: JSON.stringify({ toAddress: address, toAmount: amount, toToken: asset, toChain: network, ...(mode ? { mode } : {}) }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? `Request failed (${res.status})`);
@@ -55,7 +55,7 @@ export function CardPay({ address, initialAmount, min, max, locked, configured, 
       </button>
       {!configured && <p className="note">Card payments are not configured on this deployment yet.</p>}
       <p className="note">
-        Card checkout by Wert. {sandbox ? "Sandbox: Wert Test Token on Base Sepolia, no real money." : "You receive USDC on Base. Wert may ask for ID (KYC)."}
+        Card checkout by Wert. {sandbox ? "Sandbox: Wert test assets on a testnet, no real money." : `The agent receives ${assetLabel}. Wert may ask for ID (KYC).`}
       </p>
       {status && (
         <p className={status.kind === "error" ? "err" : "note"} role="status" data-testid="pay-status">

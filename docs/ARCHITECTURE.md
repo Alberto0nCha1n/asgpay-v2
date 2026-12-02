@@ -10,9 +10,9 @@ flowchart LR
     EVE --> PAID["/api/paid/[resource]<br/>x402-style demo API"]
   end
   subgraph Fund["apps/fund (asgpay-fund.vercel.app)"]
-    API["REST /api/links, /api/links/qr"]
+    API["REST /api/links, /api/assets, /api/policies"]
     MCP["MCP /api/mcp"]
-    PAGE["Funding page"]
+    PAGE["Funding page + /policy"]
     SESS["/api/wert/session"]
   end
   EVE -- "POST /api/links (mode=sandbox)" --> API
@@ -20,14 +20,15 @@ flowchart LR
   Agent --> API
   Payer["Human or agent payer"] --> PAGE
   PAGE -- "card" --> SESS --> Wert["Wert on-ramp"]
-  PAGE -- "USDC transfer (EIP-681 / QR)" --> Base["Base network"]
-  Wert --> Base
+  API --> BLOB["Vercel Blob (private): spend policies"]
+  PAGE -- "crypto transfer (EIP-681 / BIP-21 / Solana Pay)" --> Chains["Base, Bitcoin, Ethereum, Arbitrum, Polygon, Solana"]
+  Wert --> Chains
   PAGE -. "Stellar addresses" .-> Stellar["fund.asgcard.dev"]
 ```
 
-## apps/fund: funding links for Base
+## apps/fund: multichain funding links and spend policies
 
-A Next.js 16 app (App Router, `react` 19) with no database. All state lives in the URL.
+A Next.js 16 app (App Router, `react` 19). Funding links keep all their state in the URL. Spend policies are the only stored data (private Vercel Blob, or memory when no store is configured).
 
 | Path | Role |
 |---|---|
@@ -38,7 +39,10 @@ A Next.js 16 app (App Router, `react` 19) with no database. All state lives in t
 | `app/api/mcp` | MCP server with the `create_funding_link` tool. |
 | `app/api/wert/session` | Server-side creation of a Wert session. The partner API key is only read here. |
 | `app/openapi.json`, `app/llms.txt`, `app/agents.md` | Machine-readable docs, generated from `lib/docs.ts` with the live limits. |
-| `lib/chains.ts` | Shared validation (EIP-55 checksum with `@noble/hashes`, amount bounds, EIP-681 URI for USDC on Base). No secrets. |
+| `lib/assets.ts` | Network and coin registry: contracts, CAIP-2 IDs, explorers, Wert codes per pair. Client-safe. |
+| `lib/chains.ts` | Shared validation (EIP-55, Bitcoin bech32/bech32m/Base58Check, Solana base58, amount bounds) and payment URIs (EIP-681, BIP-21, Solana Pay). No secrets. |
+| `lib/policy.ts`, `lib/policy-store.ts` | Spend policies: validation, tokens (hashed), the `@asgcard/pay` `PolicyEngine` checks, the spend ledger, Blob or memory storage. |
+| `app/policy`, `app/api/policies`, `app/api/assets` | Spend-policy page and REST routes; supported networks and coins. |
 | `lib/config.ts` | Wert environment selection and credentials (server only). |
 | `lib/links.ts` | Builds funding links, shared by REST, MCP and the QR route. |
 | `lib/rate-limit.ts` | Best-effort sliding-window limiter per instance. |
@@ -48,9 +52,9 @@ A Next.js 16 app (App Router, `react` 19) with no database. All state lives in t
 
 1. The browser calls `POST /api/wert/session` with the address, amount and optionally `mode`.
 2. The server validates the input, picks the Wert environment, and creates a session at Wert's partner API with `flow_type: "simple_full_restrict"`, `currency: "USD"`, the commodity and network for that environment, and the destination address.
-3. The browser opens the Wert widget with the partner ID and session ID. The widget collects the phone number, KYC and card; Wert delivers USDC on Base to the destination address.
+3. The browser opens the Wert widget with the partner ID and session ID. The widget collects the phone number, KYC and card; Wert delivers the chosen coin on the chosen network to the destination address.
 
-Production uses `USDC` on `base`. The Wert sandbox has no USDC on Base, so sandbox uses its Test Token `TT` on `base_sepolia`.
+Each network/coin pair has a production and a sandbox Wert code in `lib/assets.ts` (for example `USDC` on `base` in production, Test Token `TT` on `base_sepolia` in sandbox). BTC on `bitcoin` exists only in production (minimum $30); sandbox BTC links show no card checkout.
 
 ### Sandbox isolation
 
@@ -58,7 +62,11 @@ A link with `mode=sandbox` always uses the sandbox, even on a production deploym
 
 ### Crypto payments
 
-The page shows the address, a QR code and an EIP-681 transfer URI for Circle's native USDC on Base (chain 8453, contract `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`).
+The page shows the address, a QR code and a payment URI for the pair: EIP-681 for EVM networks (ERC-20 `transfer` for USDC/USDT, `value` for native coins), BIP-21 for Bitcoin, Solana Pay for Solana. Stablecoin URIs carry the amount; volatile coins show an approximate USD value only.
+
+### Spend policies
+
+The owner creates a policy (`/policy` or `POST /api/policies`) and gets an owner token and an agent token once. Before each payment the agent calls `POST /api/policies/{id}/check`; the server runs the gates (networks, coins, blocked recipients, then the `PolicyEngine` for the per-transaction cap, allowlist and rolling daily/weekly/monthly limits, then owner approval) and returns `allow`, `deny` or `require_approval`. With `record: true` and the agent token, an allowed payment is written to the ledger. Writes use ETag checks. ASG Pay Fund does not move money, so enforcement depends on the agent or wallet calling the check.
 
 ## apps/agent-demo: an eve agent with ASG Pay tools
 

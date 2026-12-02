@@ -26,6 +26,8 @@ export type AssetDef = {
   wertSandbox: WertCode | null;
   /** Wert minimum card amount in USD for this asset, if higher than the app minimum. */
   wertMinUsd?: number;
+  /** Production card checkout verified end-to-end (widget opened, stopped before payment). See docs/DEVELOPMENT_LOG.md. */
+  wertProductionVerified?: boolean;
 };
 
 export type NetworkDef = {
@@ -55,7 +57,7 @@ export const NETWORKS: NetworkDef[] = [
     ...evmScan("basescan.org"),
     sandboxLabel: "Base Sepolia",
     assets: [
-      { id: "USDC", name: "USD Coin", stable: true, decimals: 6, contract: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", wert: { commodity: "USDC", network: "base" }, wertSandbox: { commodity: "TT", network: "base_sepolia" } },
+      { id: "USDC", name: "USD Coin", stable: true, decimals: 6, contract: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", wert: { commodity: "USDC", network: "base" }, wertSandbox: { commodity: "TT", network: "base_sepolia" }, wertProductionVerified: true },
       { id: "ETH", name: "Ether", stable: false, decimals: 18, wert: { commodity: "ETH", network: "base" }, wertSandbox: { commodity: "ETH", network: "base_sepolia" } },
     ],
   },
@@ -157,9 +159,9 @@ export function parseNetwork(raw: string | null | undefined): ParsedChain {
 }
 
 /** Public summary of what can be funded (used by /api/assets, docs and MCP).
- *  Pass btcCard=true when WERT_BTC_ENABLED is on so BTC card checkout is advertised again. */
-export function supportedSummary(opts?: { btcCard?: boolean }) {
-  const btcCard = opts?.btcCard === true;
+ *  `cardInProduction(network, asset)` says whether production card checkout is actually offered for a pair
+ *  (server-side config: verified pairs, WERT_PRODUCTION_PAIRS, WERT_BTC_ENABLED). Nothing else is claimed. */
+export function supportedSummary(opts: { cardInProduction: (network: NetworkId, asset: AssetId) => boolean }) {
   return NETWORKS.map((n) => ({
     network: n.name,
     id: n.id,
@@ -168,7 +170,7 @@ export function supportedSummary(opts?: { btcCard?: boolean }) {
     addressFormat: n.addressKind === "evm" ? "0x… (EVM, EIP-55 checksum or lowercase)" : n.addressKind === "bitcoin" ? "Bitcoin mainnet: bc1q… (SegWit), bc1p… (Taproot), 1… or 3…" : "Solana base58 public key",
     assets: n.assets.map((a) => {
       const isBtc = n.id === "bitcoin" || a.id === "BTC";
-      const production = isBtc ? btcCard : a.wert !== null;
+      const production = opts.cardInProduction(n.id, a.id);
       return {
         asset: a.id,
         name: a.name,
@@ -176,8 +178,9 @@ export function supportedSummary(opts?: { btcCard?: boolean }) {
         ...(a.contract ? { contract: a.contract } : { native: true }),
         card: {
           production,
+          ...(production ? { productionVerified: a.wertProductionVerified === true } : {}),
           sandbox: a.wertSandbox !== null,
-          ...(isBtc && !btcCard ? { comingSoon: true } : {}),
+          ...(isBtc && !production ? { comingSoon: true } : {}),
           ...(production && a.wertMinUsd ? { minUsd: a.wertMinUsd } : {}),
         },
         cryptoTransfer: true,

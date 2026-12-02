@@ -21,7 +21,7 @@ export default defineTool({
     // ASG Pay Fund link from the public link API (same as any agent would call). The demo wallet is an
     // ephemeral Base Sepolia wallet, so the link is ALWAYS forced to mode=sandbox: never real money.
     const fundBase = process.env.ASGPAY_FUND_URL ?? "https://asgpay-fund.vercel.app";
-    const linkReq = { agentName: "ASG Demo Agent", toAddress: wallet.address, toAmount: amountUsd, toToken: "USDC", toChain: "Base", mode: "sandbox" };
+    const linkReq = { agentName: "Demo Agent", toAddress: wallet.address, toAmount: amountUsd, toToken: "USDC", toChain: "Base", mode: "sandbox" };
     let fundUrl: string | undefined;
     let qrSvgUrl: string | undefined;
     let linkSource = "ASG Pay link API";

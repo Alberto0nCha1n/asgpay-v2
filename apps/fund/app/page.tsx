@@ -8,14 +8,14 @@ import { paymentUri, sanitizeAgentName, shortAddress, validateAmount } from "@/l
 import { NETWORKS, getAsset, getNetwork } from "@/lib/assets";
 import { assetLimits, btcCardComingSoon, cardOffered, limits, wertBtcEnabled, wertConfig } from "@/lib/config";
 import { resolveTarget, sanitizeMemo } from "@/lib/links";
+import { brandTerm, hasLink, UNVERIFIED_NOTE } from "@/lib/labels";
 
 export const dynamic = "force-dynamic";
 
 type SP = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
 
-let BASE = "";
-function Shell({ children, sandbox }: { children: React.ReactNode; sandbox: boolean }) {
+function Shell({ children, sandbox, base }: { children: React.ReactNode; sandbox: boolean; base: string }) {
   return (
     <main className="wrap">
       <div className="top">
@@ -26,7 +26,7 @@ function Shell({ children, sandbox }: { children: React.ReactNode; sandbox: bool
         </div>
         <div style={{ display: "flex", gap: 6 }}>
           <a className="mini connect" href="/policy" data-testid="policy-nav">🛡️ Spend policy</a>
-          <ConnectAgent base={BASE} />
+          <ConnectAgent base={base} />
         </div>
       </div>
       {children}
@@ -57,20 +57,25 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   const sp = await searchParams;
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
-  BASE = process.env.VERCEL_ENV === "production" && process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : `${host.startsWith("localhost") ? "http" : "https"}://${host}`;
+  // Per request (no module-level state shared between concurrent requests, L4).
+  const base = process.env.VERCEL_ENV === "production" && process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : `${host.startsWith("localhost") ? "http" : "https"}://${host}`;
   const mode = one(sp.mode) === "sandbox" ? "sandbox" : null;
   const cfg = wertConfig(mode);
   const lim = limits();
   const sandbox = cfg.env === "sandbox";
 
-  const agentName = sanitizeAgentName(one(sp.agentName));
+  // agentName / memo are set by whoever created the link and are unverified. Labels that look like ASG Pay /
+  // partner branding or contain links are hidden on the page (and refused when creating links), M4.
+  const rawName = sanitizeAgentName(one(sp.agentName));
+  const nameFlagged = Boolean(brandTerm(rawName) || hasLink(rawName));
+  const agentName = nameFlagged ? "an unnamed agent" : rawName;
   const rawAddress = one(sp.toAddress);
   const rawToken = one(sp.toToken) ?? "";
   const rawChain = one(sp.toChain) ?? one(sp.network) ?? one(sp.chain) ?? "";
 
   if (!rawAddress && !rawChain) {
     return (
-      <Shell sandbox={sandbox}>
+      <Shell sandbox={sandbox} base={base}>
         <section className="card hero" id="video" data-testid="about">
           <p className="muted" style={{ margin: 0 }}>ASG Pay</p>
           <h1>The banking layer for autonomous agents</h1>
@@ -87,11 +92,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
           <ol className="steps">
             <li><b>Connect</b> your agent via MCP or REST.</li>
             <li><b>Create</b> a funding link: pick the network and the coin.</li>
-            <li><b>Share</b> it: anyone can pay by card (Wert) or send crypto directly. Bitcoin is funded by a direct BTC transfer for now (card checkout coming soon).</li>
+            <li><b>Share</b> it: anyone can send crypto directly; USDC on Base can also be paid by card (Wert). Bitcoin is funded by a direct BTC transfer for now (card checkout coming soon).</li>
             <li><b>Guard</b> it: set a <a href="/policy">spend policy</a> for what the agent may spend.</li>
           </ol>
           <div className="ctas">
-            <ConnectAgent base={BASE} label="🤖 Connect your agent" className="btn primary" testId="connect-agent-cta" />
+            <ConnectAgent base={base} label="🤖 Connect your agent" className="btn primary" testId="connect-agent-cta" />
             <a className="btn ghost" href="https://pay.asgcard.dev" target="_blank" rel="noopener noreferrer">pay.asgcard.dev ↗</a>
           </div>
           <video className="video" controls playsInline preload="metadata" poster="/asgpay-demo-poster.jpg" data-testid="video">
@@ -114,7 +119,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
     const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(sp)) if (typeof v === "string") qs.set(k, v);
     return (
-      <Shell sandbox={sandbox}>
+      <Shell sandbox={sandbox} base={base}>
         <div className="card">
           <h1>Stellar wallet</h1>
           <p className="muted">Stellar (G…) wallets are funded on fund.asgcard.dev.</p>
@@ -125,7 +130,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
       </Shell>
     );
   }
-  if (!resolved.ok) return <Shell sandbox={sandbox}><ErrorCard title="Invalid funding link" message={resolved.error} /></Shell>;
+  if (!resolved.ok) return <Shell sandbox={sandbox} base={base}><ErrorCard title="Invalid funding link" message={resolved.error} /></Shell>;
 
   const { network, asset, address, assetFixed } = resolved.target;
   const net = getNetwork(network);
@@ -133,9 +138,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   const aLim = assetLimits(assetDef);
   const rawAmount = one(sp.toAmount);
   const amt = rawAmount ? validateAmount(rawAmount, aLim) : null;
-  if (amt && !amt.ok) return <Shell sandbox={sandbox}><ErrorCard title="Invalid amount" message={amt.error} /></Shell>;
+  if (amt && !amt.ok) return <Shell sandbox={sandbox} base={base}><ErrorCard title="Invalid amount" message={amt.error} /></Shell>;
   const amount = amt?.ok ? amt.amount : null;
-  const memo = sanitizeMemo(one(sp.memo));
+  const rawMemo = sanitizeMemo(one(sp.memo));
+  const memoFlagged = Boolean(rawMemo && (brandTerm(rawMemo) || hasLink(rawMemo)));
+  const memo = memoFlagged ? "" : rawMemo;
 
   // Stablecoins: the USD amount is the token amount. Volatile coins: no price oracle here, so the payer picks the amount.
   const uriAmount = assetDef.stable ? amount : null;
@@ -160,14 +167,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   const amountBelowCardMin = amount !== null && amount < shownLim.min;
 
   return (
-    <Shell sandbox={sandbox}>
+    <Shell sandbox={sandbox} base={base}>
       <div className="card">
         <p className="muted" style={{ margin: 0 }}>Fund your agent</p>
         <h1 data-testid="agent-name">Add {shown.id} to {agentName}&apos;s wallet</h1>
         <div style={{ marginTop: 14 }}>
           <div className="row">
-            <span className="label">Agent</span>
-            <span className="val">{agentName}</span>
+            <span className="label">Agent <span className="pill" title={UNVERIFIED_NOTE}>unverified</span></span>
+            <span className="val" data-testid="agent-label">{nameFlagged ? "Name hidden" : agentName}</span>
           </div>
           <div className="row">
             <span className="label">Destination</span>
@@ -200,7 +207,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
             </div>
           </div>
         )}
-        {memo && <div className="memo" data-testid="memo">📝 {memo}</div>}
+        {memo && <div className="memo" data-testid="memo">📝 <span className="muted">Note from the link creator (unverified):</span> {memo}</div>}
+        {(nameFlagged || memoFlagged) && (
+          <p className="err" data-testid="label-flagged">
+            This link&apos;s {nameFlagged && memoFlagged ? "name and note were" : nameFlagged ? "name was" : "note was"} hidden because {nameFlagged && memoFlagged ? "they" : "it"} mentioned ASG Pay or a partner brand, or contained a link. ASG Pay did not create this request. Be careful.
+          </p>
+        )}
+        <p className="note" data-testid="unverified-note">{UNVERIFIED_NOTE}</p>
         <p className="note" style={{ marginTop: 6 }}>New to ASG Pay? <a href="/#video" target="_blank" rel="noopener noreferrer">Watch the 57s video ↗</a></p>
         <p className="note">⚠️ Verify that {shortAddress(address)} belongs to the agent you mean to fund. Anyone can create a link to any address.</p>
       </div>

@@ -1,10 +1,12 @@
 import type { NextConfig } from "next";
+import { API_CSP, permissionsPolicy } from "./lib/csp";
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "X-Frame-Options", value: "DENY" },
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  // camera/microphone/payment only for the Wert widget iframe (KYC + card); everything else off.
+  { key: "Permissions-Policy", value: permissionsPolicy() },
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
 ];
 
@@ -22,7 +24,12 @@ const config: NextConfig = {
   serverExternalPackages: ["@asgcard/pay"],
   outputFileTracingIncludes: { "/api/**/*": ASGCARD_PAY_FILES, "/policy": ASGCARD_PAY_FILES },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    // HTML pages get a per-request nonce CSP from proxy.ts; non-HTML endpoints get a static deny-all CSP.
+    const apiCsp = [{ key: "Content-Security-Policy", value: API_CSP }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      ...["/api/:path*", "/llms.txt", "/agents.md", "/openapi.json"].map((source) => ({ source, headers: apiCsp })),
+    ];
   },
 };
 export default config;

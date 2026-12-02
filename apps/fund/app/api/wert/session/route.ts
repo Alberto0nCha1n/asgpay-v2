@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { validateAmount } from "@/lib/chains";
+import { botCheck, sameOriginCheck, wertErrorMessage } from "@/lib/wert-guard";
 import { getAsset } from "@/lib/assets";
 import { assetLimits, btcCardComingSoon, cardOffered, wertConfig, wertTarget } from "@/lib/config";
 import { resolveTarget } from "@/lib/links";
@@ -15,13 +16,10 @@ function json(body: unknown, status = 200, extra: Record<string, string> = {}) {
 }
 
 export async function POST(req: NextRequest) {
-  // Same-origin only: browsers always send Origin on cross-site POSTs.
-  const origin = req.headers.get("origin");
-  if (origin) {
-    let host = "";
-    try { host = new URL(origin).host; } catch {}
-    if (host !== req.headers.get("host")) return json({ error: "Cross-origin request rejected." }, 403);
-  }
+  // Same-origin only, and Origin is REQUIRED (security review M1): scripts that omit it are rejected too.
+  if (!sameOriginCheck(req)) return json({ error: "Request rejected." }, 403);
+  // Bot protection hook (no-op until Vercel BotID is enabled; see docs/security/wert.md).
+  if (!(await botCheck(req))) return json({ error: "Request rejected." }, 403);
 
   const ip = req.headers.get("x-real-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
   const rl = rateLimit(`session:${ip}`);
@@ -72,11 +70,11 @@ export async function POST(req: NextRequest) {
     data = JSON.parse(text);
   } catch {}
   if (!res.ok || !data.sessionId) {
-    // Wert's error message is safe to relay (never contains our key).
+    // Details (partner configuration, Wert's wording) stay in the server log; the client gets a generic message (L3).
     const fromErrors = [...new Set((data.errors ?? []).map((e) => e.message).filter(Boolean) as string[])].join("; ");
     const detail = data.message || fromErrors;
-    console.warn("wert create-session failed", res.status, detail || text.slice(0, 200));
-    return json({ error: `Wert rejected the request (${res.status})${detail ? `: ${detail}` : ""}` }, 502);
+    console.warn("wert create-session failed", res.status, (detail || text).slice(0, 200));
+    return json({ error: wertErrorMessage(detail) }, 502);
   }
   return json({
     sessionId: data.sessionId,

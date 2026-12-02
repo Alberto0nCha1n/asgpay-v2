@@ -14,16 +14,16 @@ Built with: eve (Vercel agent framework) + eve Web Chat channel (Next.js) + AI G
 | Network | **Base only.** Base Sepolia (testnet demo, default); Base mainnet (`ASGPAY_NETWORK=base`) is the production target. Other chains are refused (try `/solana-data`) |
 | Agent wallet address | **real** Base address from `EvmPaymentAdapter` (testnet; key in memory only) |
 | HTTP 402 flow | real HTTP: tool calls the API, parses the x402 challenge, checks policy, retries with `X-PAYMENT` |
-| Fiat on-ramp | **Wert, real sandbox**: server creates a Wert session (`partner-sandbox.wert.io/api/external/hpp/create-session`, API key server-side only); `/fund?session=…` opens the official Wert widget SDK with `origin: https://sandbox.wert.io`. Sandbox = test token `TT` on `base_sepolia` (Wert sandbox has no USDC on Base); production = `USDC` on `base`. ASG Fund link kept as secondary placeholder |
+| Fiat on-ramp | **Wert, real sandbox**: server creates a Wert session (`partner-sandbox.wert.io/api/external/hpp/create-session`, API key server-side only); `/fund?session=…` opens the official Wert widget SDK with `origin: https://sandbox.wert.io`. Sandbox = test token `TT` on `base_sepolia` (Wert sandbox has no USDC on Base); the demo has no production Wert path. ASG Fund link kept as secondary placeholder |
 | Card issuing, on-chain settlement | **DEMO / simulated** (labeled in every result). Real issuing needs `@asgcard/sdk` + `ASG_API_KEY` |
 | Paid API | local mock x402 server `scripts/mock-402.mjs` |
 
 Testnets only. No real funds move. State is in memory (resets on restart, shared across chats).
 
 ## Wert config (`.env.local`, git-ignored, chmod 600, never commit)
-`WERT_ENV=sandbox|production|preview`, `WERT_PARTNER_ID`, `WERT_API_KEY`. Production also needs
-`WERT_DESTINATION_ADDRESS` (an address the team controls) or a persistent `AGENT_EVM_PRIVATE_KEY`;
-otherwise the tool refuses to create a live session (the demo wallet key is in-memory only).
+Sandbox only: `WERT_ENV=sandbox` (anything else = preview, no Wert call), `WERT_SANDBOX_PARTNER_ID`, `WERT_SANDBOX_API_KEY`.
+The demo never reads the production `WERT_PARTNER_ID` / `WERT_API_KEY` and has no production Wert path; `/fund` always
+opens the sandbox widget and ignores any `env` URL parameter.
 
 ## Run
 ```bash

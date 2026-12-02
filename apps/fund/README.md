@@ -28,6 +28,7 @@ Full reference: [../../docs/API.md](../../docs/API.md).
 | `WERT_SANDBOX_PARTNER_ID` / `WERT_SANDBOX_API_KEY` | sandbox creds used by `&mode=sandbox` links (never falls back to production creds) |
 | `FUND_MIN_USD` / `FUND_MAX_USD` | amount bounds |
 | `RATE_LIMIT_PER_MIN` | session creations per IP per minute (default 10, per instance) |
-| `BLOB_READ_WRITE_TOKEN` | optional: private Vercel Blob store for spend policies (set automatically when a Blob store is connected). Without it, policies are kept in memory only. |
+| `BLOB_READ_WRITE_TOKEN` | optional, **Production only**: the production private Blob store for spend policies (set when a Blob store is connected). Read only when `VERCEL_ENV=production`. Without it, policies are kept in memory only. |
+| `PREVIEW_BLOB_READ_WRITE_TOKEN` | optional, Preview/Development: a **separate** Blob store for spend policies on previews and local dev. Refused if it points at the production store. Without it, non-production deployments keep policies in memory. |
 
 Rotating the Wert key = update `WERT_API_KEY` and redeploy.

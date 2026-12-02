@@ -165,7 +165,7 @@ Recipients are compared case-insensitively and must match exactly (a domain entr
 | `GET /api/policies/{id}` | none | The policy (no token hashes) and the amounts spent in the last 24 hours, 7 days and 30 days. `404` if unknown. |
 | `PUT` or `PATCH /api/policies/{id}` | `Authorization: Bearer <ownerToken>` | Updates the fields sent. `401` without a valid owner token, `409` on a concurrent change. |
 | `DELETE /api/policies/{id}` | owner token | Deletes the policy. |
-| `POST /api/policies/{id}/check` | none for a dry run; agent or owner token when `record: true` | Body `{ amountUsd, recipient?, network?, asset?, record? }`. Returns `decision` (`allow`, `deny` or `require_approval`), every gate with pass/fail and reason, `remainingUsd` (per transaction, day, week, month) and `recorded`. With `record: true` an allowed payment is added to the ledger (kept 31 days, at most 500 entries). |
+| `POST /api/policies/{id}/check` | none for a dry run; agent or owner token when `record: true` | Body `{ amountUsd, recipient?, network?, asset?, record? }`. Returns `decision` (`allow`, `deny` or `require_approval`), every gate with pass/fail and reason, `remainingUsd` (per transaction, day, week, month) and `recorded`. `amountUsd` must be at least `0.01`; amounts are counted in whole cents (rounded up). With `record: true` an allowed payment is added to the ledger: totals are kept per hour for 31 days and are never truncated, so the daily/weekly/monthly limits always see every recorded spend (a spend can count for up to one hour longer than its window). `spent.recent` shows the last 10 spends. |
 
 ```bash
 curl -s -X POST https://asgpay-fund.vercel.app/api/policies/<policyId>/check \

@@ -66,7 +66,7 @@ The page shows the address, a QR code and a payment URI for the pair: EIP-681 fo
 
 ### Spend policies
 
-The owner creates a policy (`/policy` or `POST /api/policies`) and gets an owner token and an agent token once. Before each payment the agent calls `POST /api/policies/{id}/check`; the server runs the gates (networks, coins, blocked recipients, then the `PolicyEngine` for the per-transaction cap, allowlist and rolling daily/weekly/monthly limits, then owner approval) and returns `allow`, `deny` or `require_approval`. With `record: true` and the agent token, an allowed payment is written to the ledger. Writes use ETag checks. ASG Pay Fund does not move money, so enforcement depends on the agent or wallet calling the check.
+The owner creates a policy (`/policy` or `POST /api/policies`) and gets an owner token and an agent token once. Before each payment the agent calls `POST /api/policies/{id}/check`; the server runs the gates (networks, coins, blocked recipients, then the `PolicyEngine` for the per-transaction cap, allowlist and rolling daily/weekly/monthly limits, then owner approval) and returns `allow`, `deny` or `require_approval`. With `record: true` and the agent token, an allowed payment is written to the ledger (`lib/ledger.ts`: integer cents in hourly buckets kept for 31 days, so no spend inside a window is ever dropped; records written before Dec 2, 2026 are converted on read). Writes use ETag checks. ASG Pay Fund does not move money, so enforcement depends on the agent or wallet calling the check.
 
 ## apps/agent-demo: an eve agent with ASG Pay tools
 

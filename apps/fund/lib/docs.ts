@@ -101,7 +101,7 @@ export function openApi(base: string) {
         post: {
           operationId: "checkPayment",
           summary: "Check a payment: allow | deny | require_approval. record=true (agentToken) adds an allowed payment to the ledger.",
-          requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["amountUsd"], properties: { amountUsd: { type: "number" }, recipient: { type: "string" }, network: { type: "string" }, asset: { type: "string" }, memo: { type: "string" }, record: { type: "boolean" } } } } } },
+          requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["amountUsd"], properties: { amountUsd: { type: "number", minimum: 0.01, description: "USD, at least 0.01; counted in whole cents (rounded up)" }, recipient: { type: "string" }, network: { type: "string" }, asset: { type: "string" }, memo: { type: "string" }, record: { type: "boolean" } } } } } },
           responses: { "200": { description: "Decision with per-gate results" }, "401": err, "404": err },
         },
       },

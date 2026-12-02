@@ -1,5 +1,6 @@
 import "server-only";
 import type { Limits } from "./chains";
+import { getAsset, getNetwork, type AssetDef, type NetworkId } from "./assets";
 
 export type WertEnv = "sandbox" | "production";
 
@@ -32,4 +33,20 @@ export function wertConfig(mode?: string | null) {
     commodity: env === "production" ? "USDC" : "TT",
     network: env === "production" ? "base" : "base_sepolia",
   };
+}
+
+/** Amount bounds for one asset: the app bounds, raised to Wert's per-asset card minimum (e.g. $30 for BTC). */
+export function assetLimits(asset: AssetDef | null): Limits {
+  const l = limits();
+  const min = Math.max(l.min, asset?.wertMinUsd ?? 0);
+  return { min, max: Math.max(min, l.max) };
+}
+
+/** Wert commodity/network for a funding target in the given environment, or null if the card on-ramp can't serve it. */
+export function wertTarget(network: NetworkId, assetId: string, env: WertEnv) {
+  const asset = getAsset(network, assetId);
+  if (!asset) return null;
+  const code = env === "production" ? asset.wert : asset.wertSandbox;
+  if (!code) return null;
+  return { ...code, networkName: getNetwork(network).name, asset };
 }

@@ -3,6 +3,7 @@ import { clientIp } from "@/lib/links";
 import { checkPayment, ENFORCEMENT_NOTE } from "@/lib/policy";
 import { rateLimit } from "@/lib/rate-limit";
 import { bearer, CORS, json, readBody } from "@/lib/http";
+import { MAX_BODY, oversizedPaymentField } from "@/lib/input-limits";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,8 +13,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const { id } = await params;
   const rl = rateLimit(`policy-check:${clientIp(req)}`, 60);
   if (!rl.ok) return json({ error: "Too many requests." }, 429, { "Retry-After": String(rl.retryAfter) });
-  const b = await readBody(req, 4096);
+  const b = await readBody(req, MAX_BODY.check);
   if (!b.ok) return b.res;
+  const tooLongField = oversizedPaymentField(b.body);
+  if (tooLongField) return json({ error: `${tooLongField} is too long.` }, 400);
   try {
     const r = await checkPayment(id, bearer(req), b.body);
     if (!r.ok) return json({ error: r.error }, r.status);

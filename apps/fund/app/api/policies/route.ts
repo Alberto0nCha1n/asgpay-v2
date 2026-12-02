@@ -3,6 +3,7 @@ import { clientIp } from "@/lib/links";
 import { createPolicy, ENFORCEMENT_NOTE } from "@/lib/policy";
 import { rateLimit } from "@/lib/rate-limit";
 import { CORS, json, readBody } from "@/lib/http";
+import { MAX_BODY, oversizedPolicyField } from "@/lib/input-limits";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,8 +12,10 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   const rl = rateLimit(`policy-create:${clientIp(req)}`, 10);
   if (!rl.ok) return json({ error: "Too many requests. Try again shortly." }, 429, { "Retry-After": String(rl.retryAfter) });
-  const b = await readBody(req);
+  const b = await readBody(req, MAX_BODY.policy);
   if (!b.ok) return b.res;
+  const tooLongField = oversizedPolicyField(b.body);
+  if (tooLongField) return json({ error: `${tooLongField} is too long.` }, 400);
   try {
     const r = await createPolicy(b.body);
     if (!r.ok) return json({ error: r.error }, 400);

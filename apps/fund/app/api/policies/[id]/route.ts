@@ -3,6 +3,7 @@ import { clientIp } from "@/lib/links";
 import { ENFORCEMENT_NOTE, getPolicy, publicPolicy, removePolicy, updatePolicy } from "@/lib/policy";
 import { rateLimit } from "@/lib/rate-limit";
 import { bearer, CORS, json, readBody } from "@/lib/http";
+import { MAX_BODY, oversizedPolicyField } from "@/lib/input-limits";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,8 +22,10 @@ async function update(req: Request, { params }: Ctx) {
   const { id } = await params;
   const rl = rateLimit(`policy-write:${clientIp(req)}`, 20);
   if (!rl.ok) return json({ error: "Too many requests." }, 429, { "Retry-After": String(rl.retryAfter) });
-  const b = await readBody(req);
+  const b = await readBody(req, MAX_BODY.policy);
   if (!b.ok) return b.res;
+  const tooLongField = oversizedPolicyField(b.body);
+  if (tooLongField) return json({ error: `${tooLongField} is too long.` }, 400);
   const r = await updatePolicy(id, bearer(req), b.body);
   if (!r.ok) return json({ error: r.error }, r.status);
   return json({ policy: r.policy });

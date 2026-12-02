@@ -2,6 +2,7 @@
 import { keccak_256 } from "@noble/hashes/sha3";
 import { sha256 } from "@noble/hashes/sha256";
 import { bytesToHex } from "@noble/hashes/utils";
+import { MAX_LEN } from "./input-limits";
 
 /** Circle's native USDC on Base mainnet (developers.circle.com/stablecoins/usdc-contract-addresses). */
 export const BASE_USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
@@ -31,6 +32,7 @@ export type AddressCheck = { ok: true; address: string } | { ok: false; error: s
 
 /** EIP-55: all-lowercase (or all-uppercase) is accepted; mixed case must match the checksum. */
 export function validateEvmAddress(raw: string | null | undefined): AddressCheck {
+  if ((raw ?? "").length > MAX_LEN.address) return TOO_LONG;
   const a = (raw ?? "").trim();
   if (!a) return { ok: false, error: "Missing destination address (?toAddress=0x…)." };
   if (!/^0x[0-9a-fA-F]{40}$/.test(a)) return { ok: false, error: "Not a valid Base address: expected 0x followed by 40 hex characters." };
@@ -80,7 +82,8 @@ const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
 /** Base58 (Bitcoin alphabet) decode. Returns null on invalid characters. */
 export function base58Decode(s: string): Uint8Array | null {
-  if (!s) return null;
+  // BigInt decoding is O(n²): never decode anything longer than an address (security review H2).
+  if (!s || s.length > MAX_LEN.address) return null;
   let n = 0n;
   for (const c of s) {
     const i = B58.indexOf(c);
@@ -169,8 +172,12 @@ function validBase58Btc(addr: string): boolean {
   return true;
 }
 
+const TOO_LONG: AddressCheck = { ok: false, error: `Address is too long (max ${MAX_LEN.address} characters).` };
+
 export function validateBitcoinAddress(raw: string | null | undefined): AddressCheck {
+  if ((raw ?? "").length > MAX_LEN.address) return TOO_LONG;
   const a = (raw ?? "").trim();
+  if (a.length > 90) return { ok: false, error: "Not a valid Bitcoin address: too long." };
   if (!a) return { ok: false, error: "Missing destination address (?toAddress=…)." };
   if (/^(tb1|bcrt1|[mn2])/i.test(a)) return { ok: false, error: "That looks like a Bitcoin testnet address. Only Bitcoin mainnet addresses are supported." };
   if (/^bc1/i.test(a)) {
@@ -185,6 +192,7 @@ export function validateBitcoinAddress(raw: string | null | undefined): AddressC
 }
 
 export function validateSolanaAddress(raw: string | null | undefined): AddressCheck {
+  if ((raw ?? "").length > MAX_LEN.address) return TOO_LONG;
   const a = (raw ?? "").trim();
   if (!a) return { ok: false, error: "Missing destination address (?toAddress=…)." };
   if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a)) return { ok: false, error: "Not a valid Solana address: expected a base58 public key." };
@@ -195,6 +203,7 @@ export function validateSolanaAddress(raw: string | null | undefined): AddressCh
 }
 
 export function validateAddressFor(kind: "evm" | "solana" | "bitcoin", raw: string | null | undefined): AddressCheck {
+  if ((raw ?? "").length > MAX_LEN.address) return TOO_LONG;
   if (kind === "bitcoin") return validateBitcoinAddress(raw);
   if (kind === "solana") return validateSolanaAddress(raw);
   const r = validateEvmAddress(raw);
@@ -204,6 +213,7 @@ export function validateAddressFor(kind: "evm" | "solana" | "bitcoin", raw: stri
 
 /** Best-effort guess of the network family from an address (used when toChain is omitted). */
 export function guessAddressKind(raw: string | null | undefined): "evm" | "solana" | "bitcoin" | "stellar" | null {
+  if ((raw ?? "").length > MAX_LEN.address) return null;
   const a = (raw ?? "").trim();
   if (/^0x[0-9a-fA-F]{40}$/.test(a)) return "evm";
   if (/^G[A-Z2-7]{55}$/.test(a.toUpperCase()) && a === a.toUpperCase()) return "stellar";

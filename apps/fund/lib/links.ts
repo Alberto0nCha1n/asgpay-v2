@@ -2,6 +2,7 @@ import "server-only";
 import { guessAddressKind, sanitizeAgentName, validateAddressFor, validateAmount } from "./chains";
 import { DEFAULT_ASSET, DEFAULT_NETWORK, getAsset, getNetwork, parseNetwork, type AssetId, type NetworkId } from "./assets";
 import { assetLimits, cardOffered, wertEnv } from "./config";
+import { MAX_LEN, tooLong } from "./input-limits";
 
 export const VERIFY_NOTE =
   "Stateless link: the destination address and amount are in the URL. Anyone can create a link to any address, so the payer must verify the address belongs to the agent they intend to fund before paying.";
@@ -28,6 +29,9 @@ export type ResolvedTarget = { network: NetworkId; asset: AssetId; address: stri
  * no toChain → Base (or guessed from the address), no toToken → USDC (or the network's first asset).
  */
 export function resolveTarget(input: { toAddress?: unknown; toToken?: unknown; toChain?: unknown }): { ok: true; target: ResolvedTarget } | { ok: false; error: string; stellar?: boolean } {
+  if (tooLong(input.toAddress, MAX_LEN.address)) return { ok: false, error: `toAddress is too long (max ${MAX_LEN.address} characters).` };
+  if (tooLong(input.toChain, MAX_LEN.network)) return { ok: false, error: "toChain is too long." };
+  if (tooLong(input.toToken, MAX_LEN.asset)) return { ok: false, error: "toToken is too long." };
   const address = typeof input.toAddress === "string" ? input.toAddress : "";
   const chainRaw = typeof input.toChain === "string" && input.toChain.trim() ? input.toChain : "";
   let network: NetworkId;
@@ -75,6 +79,10 @@ export type LinkResult =
   | { ok: false; error: string };
 
 export function buildFundingLink(input: LinkInput, origin: string): LinkResult {
+  // Over-long text is rejected (not silently truncated) so callers see what was refused.
+  if (tooLong(input.agentName, MAX_LEN.agentName)) return { ok: false, error: `agentName is too long (max ${MAX_LEN.agentName} characters).` };
+  if (tooLong(input.memo, MAX_LEN.memo)) return { ok: false, error: `memo is too long (max ${MAX_LEN.memo} characters).` };
+  if (tooLong(input.toAmount, MAX_LEN.amount) || tooLong(input.mode, MAX_LEN.mode)) return { ok: false, error: "Invalid toAmount or mode." };
   // toToken "ANY" (or "*") lets the payer pick any supported asset on the link's network.
   const payerChoosesAsset = typeof input.toToken === "string" && ["ANY", "*"].includes(input.toToken.trim().toUpperCase());
   const r = resolveTarget({ toAddress: input.toAddress, toToken: payerChoosesAsset ? "" : input.toToken ?? "", toChain: input.toChain ?? "" });

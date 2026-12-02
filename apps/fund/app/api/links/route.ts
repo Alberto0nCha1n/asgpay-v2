@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { baseUrl, buildFundingLink, clientIp, type LinkInput } from "@/lib/links";
 import { rateLimit } from "@/lib/rate-limit";
+import { readJsonObject } from "@/lib/http";
+import { MAX_BODY } from "@/lib/input-limits";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,15 +20,9 @@ function respond(req: Request, input: LinkInput) {
 }
 
 export async function POST(req: Request) {
-  if (Number(req.headers.get("content-length") ?? 0) > 4096) return NextResponse.json({ error: "Request too large." }, { status: 413, headers: CORS });
-  let body: LinkInput;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400, headers: CORS });
-  }
-  if (!body || typeof body !== "object") return NextResponse.json({ error: "Body must be a JSON object." }, { status: 400, headers: CORS });
-  return respond(req, body);
+  const b = await readJsonObject(req, MAX_BODY.links);
+  if (!b.ok) return NextResponse.json({ error: b.error }, { status: b.status, headers: CORS });
+  return respond(req, b.body as LinkInput);
 }
 
 export function GET(req: Request) {

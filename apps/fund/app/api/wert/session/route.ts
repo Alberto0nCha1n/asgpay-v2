@@ -65,14 +65,16 @@ export async function POST(req: NextRequest) {
     return json({ error: "Could not reach Wert. Try again." }, 502);
   }
   const text = await res.text();
-  let data: { sessionId?: string; requestId?: string; message?: string } = {};
+  let data: { sessionId?: string; requestId?: string; message?: string; errors?: { field?: string; message?: string }[] } = {};
   try {
     data = JSON.parse(text);
   } catch {}
   if (!res.ok || !data.sessionId) {
     // Wert's error message is safe to relay (never contains our key).
-    console.warn("wert create-session failed", res.status, data.message ?? text.slice(0, 200));
-    return json({ error: `Wert rejected the request (${res.status})${data.message ? `: ${data.message}` : ""}` }, 502);
+    const fromErrors = [...new Set((data.errors ?? []).map((e) => e.message).filter(Boolean) as string[])].join("; ");
+    const detail = data.message || fromErrors;
+    console.warn("wert create-session failed", res.status, detail || text.slice(0, 200));
+    return json({ error: `Wert rejected the request (${res.status})${detail ? `: ${detail}` : ""}` }, 502);
   }
   return json({
     sessionId: data.sessionId,

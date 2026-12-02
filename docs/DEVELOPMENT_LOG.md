@@ -83,6 +83,14 @@ At 17:47 PST Alberto asked to make ASG Pay Fund multi-coin and multi-network, ma
 
 **Tested without real money:** local tests of every validation path and policy decision; the card checkout was only tested in the Wert sandbox and stopped at the payment step. BTC card checkout cannot be tested in the sandbox.
 
+### Dec 1, 2026: production release (multichain, Bitcoin, spend policies)
+
+At 18:17 PST Alberto said Wert had confirmed they work with Bitcoin and to proceed. PR #1 (`feat/multichain-btc`) was merged into `main` at 18:18 PST (merge commit `b7d38da`). ASG Pay Fund was deployed to production at https://asgpay-fund.vercel.app (deployment `dpl_5ioijrBW8DeHpfugYaRVUDVsxAg3`, target `production`). Wert production key handling was not changed.
+
+Verified on production: `/api/assets` lists all 12 pairs including BTC; old Base USDC links still work; BTC funding pages render on desktop and mobile (BIP-21 QR, no payment made); `/policy`, `/llms.txt`, `/agents.md` and `/openapi.json` 0.3.0 are live; MCP tools `list_supported_assets`, `create_spend_policy` and `check_payment` work (policies stored in the private Blob store). A Base USDC card checkout opened the production Wert widget (`commodity: USDC`, `network: base`) and was stopped at the phone-login step, with no payment.
+
+**BTC card checkout is not live yet.** Posting a session for `commodity: BTC` / `network: bitcoin` is rejected by Wert with HTTP 422 `commodity-network pair is disabled` on this partner account. The page still offers the crypto (BIP-21) path. Alberto should ask Wert to enable the BTC/bitcoin pair on the production partner account. A small follow-up on this branch of work relays that Wert error text in the UI instead of only "422".
+
 ## Problems and how they were fixed
 
 ### `@asgcard/pay` 0.3.0 does not load on Node ESM or on Vercel
@@ -137,7 +145,7 @@ The same packaging problem as in the demo. **Fix:** `lib/policy.ts` loads only `
 - **Custom domain** for the funding app and the demo (both currently use `*.vercel.app`; the domain must also be allowed in Wert).
 - **Upstream fixes:** the `@asgcard/pay` ESM bug and Base support in `fund.asgcard.dev` / `@asgcard/fund`.
 - **Real card issuing and settlement** in the demo (needs `@asgcard/sdk` and an ASG API key).
-- **Wert partner settings for new coins:** confirm with Wert that BTC (and ETH, USDT, POL, SOL, and USDC on the other networks) is enabled for the ASG Pay partner account before promoting the multichain update.
+- **Wert partner settings for new coins:** the production update is live. Wert still returns `commodity-network pair is disabled` for `BTC` on `bitcoin` on this partner account, so BTC card checkout cannot open until they enable that pair. USDC on Base card checkout works. Confirm the other new coins the same way before relying on them.
 - **Wire spend policies into the agent demo** so `pay_402` calls `/api/policies/{id}/check` instead of its in-session engine, and add an owner-approval flow for `require_approval`.
 - **Swaps:** if wanted, publish the v1 OnchainOS swap and bridge providers in `@asgcard/pay` first, then expose them.
 - Fill in a license for this repo.

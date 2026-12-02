@@ -6,7 +6,7 @@ import { CreateLink } from "./_components/create-link";
 import { headers } from "next/headers";
 import { paymentUri, sanitizeAgentName, shortAddress, validateAmount } from "@/lib/chains";
 import { NETWORKS, getAsset, getNetwork } from "@/lib/assets";
-import { assetLimits, limits, wertConfig, wertTarget } from "@/lib/config";
+import { assetLimits, btcCardComingSoon, cardOffered, limits, wertBtcEnabled, wertConfig } from "@/lib/config";
 import { resolveTarget, sanitizeMemo } from "@/lib/links";
 
 export const dynamic = "force-dynamic";
@@ -87,7 +87,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
           <ol className="steps">
             <li><b>Connect</b> your agent via MCP or REST.</li>
             <li><b>Create</b> a funding link: pick the network and the coin.</li>
-            <li><b>Share</b> it: anyone can pay by card (Wert) or send crypto directly.</li>
+            <li><b>Share</b> it: anyone can pay by card (Wert) or send crypto directly. Bitcoin is funded by a direct BTC transfer for now (card checkout coming soon).</li>
             <li><b>Guard</b> it: set a <a href="/policy">spend policy</a> for what the agent may spend.</li>
           </ol>
           <div className="ctas">
@@ -102,7 +102,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
         </section>
         <div className="card">
           <h2 style={{ fontSize: 18, margin: "0 0 12px" }}>Create a funding link</h2>
-          <CreateLink min={lim.min} max={lim.max} />
+          <CreateLink min={lim.min} max={lim.max} btcCardEnabled={wertBtcEnabled()} />
         </div>
       </Shell>
     );
@@ -133,10 +133,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   const aLim = assetLimits(assetDef);
   const rawAmount = one(sp.toAmount);
   const amt = rawAmount ? validateAmount(rawAmount, aLim) : null;
-  if (amt && !amt.ok) return <Shell sandbox={sandbox}><ErrorCard title="Invalid amount" message={assetDef.wertMinUsd ? `${amt.error} Wert's card minimum for ${asset} is $${assetDef.wertMinUsd}.` : amt.error} /></Shell>;
+  if (amt && !amt.ok) return <Shell sandbox={sandbox}><ErrorCard title="Invalid amount" message={amt.error} /></Shell>;
   const amount = amt?.ok ? amt.amount : null;
   const memo = sanitizeMemo(one(sp.memo));
-  const card = wertTarget(network, asset, cfg.env);
 
   // Stablecoins: the USD amount is the token amount. Volatile coins: no price oracle here, so the payer picks the amount.
   const uriAmount = assetDef.stable ? amount : null;
@@ -152,7 +151,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
   // When the link lets the payer choose (no toToken), ?pay=<asset> selects one.
   const chosen = !assetFixed && one(sp.pay) ? getAsset(network, one(sp.pay)!) : null;
   const shown = chosen ?? assetDef;
-  const shownCard = chosen ? wertTarget(network, chosen.id, cfg.env) : card;
+  const shownCard = chosen ? cardOffered(network, chosen.id, cfg.env) : cardOffered(network, asset, cfg.env);
   const shownUri = chosen
     ? paymentUri({ kind: net.addressKind, chainId: net.chainId, to: address, contract: chosen.contract, decimals: chosen.decimals, amount: chosen.stable ? amount : null })
     : uri;
@@ -214,10 +213,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<SP>
           ) : (
             <CardPay address={address} network={net.id} asset={shown.id} assetLabel={`${shown.id} on ${net.name}`} initialAmount={amount} min={shownLim.min} max={shownLim.max} locked={amount !== null} configured={cfg.configured} sandbox={sandbox} mode={mode} />
           )
+        ) : btcCardComingSoon(net.id, shown.id) ? (
+          <p className="note" data-testid="card-coming-soon">
+            Card checkout for Bitcoin is coming soon. For now, fund this wallet with a direct BTC transfer (QR or BIP-21 link) below.
+          </p>
         ) : (
           <p className="note" data-testid="card-unavailable">
             {sandbox
-              ? `Wert's sandbox has no ${shown.id} on ${net.name}, so there is no test card checkout here. Card checkout for ${shown.id} works on production links.`
+              ? `Wert's sandbox has no ${shown.id} on ${net.name}, so there is no test card checkout here.`
               : `Card checkout isn't available for ${shown.id} on ${net.name}. Use a crypto transfer below.`}
           </p>
         )}

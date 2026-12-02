@@ -2,6 +2,7 @@ import { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
 import { baseUrl, buildFundingLink, clientIp } from "@/lib/links";
 import { supportedSummary } from "@/lib/assets";
+import { btcFundingCopy, wertBtcEnabled } from "@/lib/config";
 import { checkPayment, createPolicy, ENFORCEMENT_NOTE, getPolicy, publicPolicy, updatePolicy } from "@/lib/policy";
 import { rateLimit } from "@/lib/rate-limit";
 
@@ -35,13 +36,13 @@ const handler = createMcpHandler(
       {
         title: "Create a funding link",
         description:
-          "Create a shareable ASG Pay link that lets a human or another agent fund a wallet: Bitcoin (BTC), or USDC/ETH/USDT/POL/SOL on Base, Ethereum, Arbitrum, Polygon or Solana. Payer pays by card (Wert) or a direct crypto transfer. Stateless; returns the URL and a QR code URL. Default: USDC on Base. The payer should verify the address.",
+          `Create a shareable ASG Pay link that lets a human or another agent fund a wallet: Bitcoin (BTC), or USDC/ETH/USDT/POL/SOL on Base, Ethereum, Arbitrum, Polygon or Solana. ${btcFundingCopy()} Other coins can be paid by card (Wert) or a direct crypto transfer. Stateless; returns the URL and a QR code URL. Default: USDC on Base. The payer should verify the address.`,
         inputSchema: z.object({
           agentName: z.string().max(64).describe("Display name of the agent being funded"),
           toAddress: z.string().describe("Wallet address on the chosen network: 0x… (EVM), bc1…/1…/3… (Bitcoin mainnet), or a Solana base58 address"),
           network: NETWORK.optional().describe("Network to fund on. Default Base"),
           asset: ASSET.optional().describe("Coin to fund. Default USDC (BTC on Bitcoin, USDC on Solana). ANY lets the payer pick a coin on that network"),
-          toAmount: z.number().positive().optional().describe("Amount in USD (default bounds 10–2000; card minimum for BTC is $30). Omit to let the payer choose."),
+          toAmount: z.number().positive().optional().describe(wertBtcEnabled() ? "Amount in USD (default bounds 10–2000; card minimum for BTC is $30). Omit to let the payer choose." : "Amount in USD (default bounds 10–2000). Omit to let the payer choose. Bitcoin is funded by a direct BTC transfer; card checkout for BTC is coming soon."),
           memo: z.string().max(140).optional().describe("Optional note shown to the payer"),
           sandbox: z.boolean().optional().describe("true = Wert sandbox test checkout, crypto transfers disabled. Use for demo/test wallets"),
         }),
@@ -50,15 +51,16 @@ const handler = createMcpHandler(
         const r = buildFundingLink({ agentName, toAddress, toAmount, memo, toToken: asset ?? "", toChain: network ?? "", mode: sandbox ? "sandbox" : undefined }, baseUrl());
         if (!r.ok) return fail(r.error);
         const { ok: _ok, ...data } = r;
-        return text(`Funding link (${r.assetChoice === "payer" ? `any coin on ${r.toChain}` : `${r.toToken} on ${r.toChain}`}): ${r.url}\nQR: ${r.qrSvgUrl}\nCard checkout: ${r.cardAvailable ? "available" : "not available in this mode"}\n${r.verifyNote}`, data);
+        const cardLine = r.cardAvailable ? "Card checkout: available" : r.network === "bitcoin" ? "Card checkout for BTC is coming soon; fund with a direct BTC transfer (QR / BIP-21)." : "Card checkout: not available in this mode";
+        return text(`Funding link (${r.assetChoice === "payer" ? `any coin on ${r.toChain}` : `${r.toToken} on ${r.toChain}`}): ${r.url}\nQR: ${r.qrSvgUrl}\n${cardLine}\n${r.verifyNote}`, data);
       },
     );
 
     server.registerTool(
       "list_supported_assets",
-      { title: "List supported networks and coins", description: "Networks, coins, address formats and card (Wert) availability for ASG Pay funding links.", inputSchema: z.object({}) },
+      { title: "List supported networks and coins", description: `Networks, coins, address formats and card (Wert) availability for ASG Pay funding links. ${btcFundingCopy()}`, inputSchema: z.object({}) },
       async () => {
-        const networks = supportedSummary();
+        const networks = supportedSummary({ btcCard: wertBtcEnabled() });
         return text(networks.map((n) => `${n.network}: ${n.assets.map((a) => a.asset).join(", ")}`).join("\n"), { networks });
       },
     );

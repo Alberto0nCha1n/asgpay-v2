@@ -6,7 +6,7 @@ This monorepo holds the two apps built for the ASG Pay v2 demo at **AWS re:Inven
 
 | App | What it is | Live |
 |---|---|---|
-| [`apps/fund`](apps/fund) | **ASG Pay Fund**: shareable funding links for an agent wallet on Base, Bitcoin, Ethereum, Arbitrum, Polygon or Solana. Pay by card (Wert on-ramp) or send crypto. Agent spend policies. REST API, MCP server and agent docs included. | https://asgpay-fund.vercel.app |
+| [`apps/fund`](apps/fund) | **ASG Pay Fund**: shareable funding links for an agent wallet on Base, Bitcoin, Ethereum, Arbitrum, Polygon or Solana. Pay by card (Wert on-ramp) or send crypto; Bitcoin is a direct BTC transfer for now (card coming soon). Agent spend policies. REST API, MCP server and agent docs included. | https://asgpay-fund.vercel.app |
 | [`apps/agent-demo`](apps/agent-demo) | **ASG Pay agent demo**: an eve agent with a wallet, a virtual card, a spending policy and x402 (HTTP 402) payments. Sandbox only, scripted model. | https://asgpay-v2-demo.vercel.app |
 
 More: [pay.asgcard.dev](https://pay.asgcard.dev) · [`@asgcard/pay`](https://www.npmjs.com/package/@asgcard/pay) · [fund.asgcard.dev](https://fund.asgcard.dev) (Stellar links)
@@ -67,7 +67,7 @@ Full reference: [docs/API.md](docs/API.md).
 
 - **MCP** (streamable HTTP): `https://asgpay-fund.vercel.app/api/mcp`, tools `create_funding_link({ agentName, toAddress, network?, asset?, toAmount?, memo?, sandbox? })`, `list_supported_assets`, `create_spend_policy`, `get_spend_policy`, `update_spend_policy`, `check_payment`.
 - **REST**: `POST /api/links` with `{ agentName, toAddress, toChain?, toToken?, toAmount?, memo?, mode? }` returns `{ url, qrSvgUrl, … }`. Default USDC on Base. `GET /api/assets` lists networks and coins. `/api/policies` creates, reads, updates and checks spend policies.
-- **Rules**: addresses are validated per network (EIP-55, Bitcoin mainnet bech32/bech32m/Base58Check, Solana base58), $10 to $2000 ($30 minimum for BTC), `mode=sandbox` for test links. Swaps and bridges are not offered.
+- **Rules**: addresses are validated per network (EIP-55, Bitcoin mainnet bech32/bech32m/Base58Check, Solana base58), $10 to $2000, `mode=sandbox` for test links. Bitcoin is funded by a direct BTC transfer (card checkout coming soon). Swaps and bridges are not offered.
 - **Agent docs**: `/openapi.json`, `/llms.txt`, `/agents.md`.
 
 ```bash

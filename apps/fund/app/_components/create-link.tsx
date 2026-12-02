@@ -7,7 +7,7 @@ type Link = { url: string; qrSvgUrl: string; toAddress: string; toAmount: number
 
 const PLACEHOLDER: Record<string, string> = { evm: "0x…", bitcoin: "bc1q… / bc1p… / 1… / 3…", solana: "Solana address (base58)" };
 
-export function CreateLink({ min, max }: { min: number; max: number }) {
+export function CreateLink({ min, max, btcCardEnabled = false }: { min: number; max: number; btcCardEnabled?: boolean }) {
   const [name, setName] = useState("");
   const [network, setNetwork] = useState<NetworkId>("base");
   const [asset, setAsset] = useState("USDC");
@@ -18,7 +18,8 @@ export function CreateLink({ min, max }: { min: number; max: number }) {
   const [link, setLink] = useState<Link | null>(null);
   const net = NETWORKS.find((n) => n.id === network)!;
   const assetDef = net.assets.find((a) => a.id === asset);
-  const minUsd = Math.max(min, assetDef?.wertMinUsd ?? 0);
+  const cardSoon = asset === "BTC" && !btcCardEnabled;
+  const minUsd = Math.max(min, !cardSoon && assetDef?.wertMinUsd ? assetDef.wertMinUsd : 0);
 
   function pickNetwork(id: NetworkId) {
     setNetwork(id);
@@ -81,7 +82,8 @@ export function CreateLink({ min, max }: { min: number; max: number }) {
         <span className="label">Amount (USD, optional)</span>
         <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={`${minUsd}–${max}`} />
       </label>
-      {assetDef?.wertMinUsd && <p className="note" style={{ marginTop: -4 }}>Card checkout for {asset} starts at ${assetDef.wertMinUsd} (Wert minimum).</p>}
+      {cardSoon && <p className="note" style={{ marginTop: -4 }} data-testid="btc-card-soon">Card checkout for BTC is coming soon. This link is funded by a direct BTC transfer (QR / BIP-21).</p>}
+      {!cardSoon && assetDef?.wertMinUsd && <p className="note" style={{ marginTop: -4 }}>Card checkout for {asset} starts at ${assetDef.wertMinUsd} (Wert minimum).</p>}
       <button className="btn primary" type="submit" disabled={busy}>
         {busy ? "Creating…" : `Create ${asset === "ANY" ? net.name : asset} funding link`}
       </button>
@@ -89,7 +91,7 @@ export function CreateLink({ min, max }: { min: number; max: number }) {
       {link && (
         <div style={{ marginTop: 14 }} data-testid="create-result">
           <p className="note" style={{ marginTop: 0 }}>
-            {link.assetChoice === "payer" ? `Any coin on ${link.toChain}` : `${link.toToken} on ${link.toChain}`} · card checkout {link.cardAvailable ? "available" : "not available in this mode"}
+            {link.assetChoice === "payer" ? `Any coin on ${link.toChain}` : `${link.toToken} on ${link.toChain}`} · {link.cardAvailable ? "card checkout available" : link.toChain === "Bitcoin" && !btcCardEnabled ? "card checkout coming soon · fund with a direct BTC transfer" : "card checkout not available in this mode"}
           </p>
           <div className="addr mono">{link.url}</div>
           <div style={{ display: "flex", gap: 8, marginTop: 8 }}>

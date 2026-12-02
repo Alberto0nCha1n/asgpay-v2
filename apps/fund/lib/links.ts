@@ -1,7 +1,7 @@
 import "server-only";
 import { guessAddressKind, sanitizeAgentName, validateAddressFor, validateAmount } from "./chains";
 import { DEFAULT_ASSET, DEFAULT_NETWORK, getAsset, getNetwork, parseNetwork, type AssetId, type NetworkId } from "./assets";
-import { assetLimits, wertEnv, wertTarget } from "./config";
+import { assetLimits, cardOffered, wertEnv } from "./config";
 
 export const VERIFY_NOTE =
   "Stateless link: the destination address and amount are in the URL. Anyone can create a link to any address, so the payer must verify the address belongs to the agent they intend to fund before paying.";
@@ -85,7 +85,7 @@ export function buildFundingLink(input: LinkInput, origin: string): LinkResult {
   let amount: number | null = null;
   if (input.toAmount !== undefined && input.toAmount !== null && input.toAmount !== "") {
     const a = validateAmount(typeof input.toAmount === "number" || typeof input.toAmount === "string" ? input.toAmount : "x", assetLimits(assetDef));
-    if (!a.ok) return { ok: false, error: assetDef.wertMinUsd ? `${a.error} (Wert's card minimum for ${asset} is $${assetDef.wertMinUsd}.)` : a.error };
+    if (!a.ok) return { ok: false, error: a.error };
     amount = a.amount;
   }
   const agentName = sanitizeAgentName(typeof input.agentName === "string" ? input.agentName : "");
@@ -111,7 +111,7 @@ export function buildFundingLink(input: LinkInput, origin: string): LinkResult {
     caip2: net.caip2,
     memo: memo || null,
     mode: env,
-    cardAvailable: wertTarget(network, asset, env) !== null,
+    cardAvailable: cardOffered(network, asset, env),
     assetChoice: payerChoosesAsset ? "payer" : "fixed",
     availableAssets: net.assets.map((a) => a.id),
     expiresNote: "Links do not expire: they are stateless (no database). If no amount is set, the payer chooses it.",

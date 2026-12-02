@@ -91,6 +91,8 @@ Verified on production: `/api/assets` lists all 12 pairs including BTC; old Base
 
 **BTC card checkout is not live yet.** Posting a session for `commodity: BTC` / `network: bitcoin` is rejected by Wert with HTTP 422 `commodity-network pair is disabled` on this partner account. The page still offers the crypto (BIP-21) path. Alberto should ask Wert to enable the BTC/bitcoin pair on the production partner account. A small follow-up on this branch of work relays that Wert error text in the UI instead of only "422".
 
+Later the same evening, funding copy and the BTC link page were updated so they no longer say BTC card checkout works. Bitcoin links are funded by a direct BTC transfer (QR / BIP-21); the page shows a clear "card coming soon" state and does not offer the card button. Re-enable with `WERT_BTC_ENABLED=true` after Wert turns the pair on (that also restores the $30 card minimum). `/llms.txt`, `/agents.md`, OpenAPI, MCP tool descriptions, the Connect panel and the docs were updated to match.
+
 ## Problems and how they were fixed
 
 ### `@asgcard/pay` 0.3.0 does not load on Node ESM or on Vercel
@@ -119,7 +121,7 @@ The session expires after 30 seconds, so the page creates a new session on each 
 
 ### Wert sandbox has no BTC
 
-Sandbox BTC links cannot offer a card checkout. **Fix:** the API returns `cardAvailable: false` and the page says that card checkout for BTC works on production links only. The production BTC checkout is unverified until a real (small) purchase is made on purpose.
+Sandbox BTC links cannot offer a card checkout. **Fix:** the API returns `cardAvailable: false`. Production later also hides the BTC card button until `WERT_BTC_ENABLED` is set, because Wert rejected the pair on this partner account.
 
 ### Volatile coins and amounts
 

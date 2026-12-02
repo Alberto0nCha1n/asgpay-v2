@@ -57,7 +57,7 @@ const { url, qrSvgUrl } = await res.json(); // share url with the payer`;
               <h2 style={{ fontSize: 18, margin: 0 }}>Connect your agent</h2>
               <button type="button" className="mini" onClick={() => setOpen(false)} aria-label="Close">✕</button>
             </div>
-            <p className="muted" style={{ marginTop: 0 }}>Any agent can create a funding link for its wallet, in Bitcoin or in USDC, ETH, USDT, POL or SOL on Base, Ethereum, Arbitrum, Polygon or Solana, and share it with a human or another agent. No API key needed.</p>
+            <p className="muted" style={{ marginTop: 0 }}>Any agent can create a funding link for its wallet, in Bitcoin or in USDC, ETH, USDT, POL or SOL on Base, Ethereum, Arbitrum, Polygon or Solana, and share it with a human or another agent. No API key needed. Bitcoin is funded by a direct BTC transfer (QR / BIP-21) for now; card checkout for BTC is coming soon. Other coins can be paid by card (Wert) or crypto.</p>
             <div className="tabbar" role="tablist">
               {(["mcp", "rest", "sdk", "policy", "prompt"] as Tab[]).map((t) => (
                 <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "tab on" : "tab"} onClick={() => setTab(t)} type="button">

@@ -10,6 +10,16 @@ export function wertEnv(mode?: string | null): WertEnv {
   return process.env.WERT_ENV === "production" ? "production" : "sandbox";
 }
 
+/** When true, production BTC links can open Wert card checkout. Off by default: Wert currently rejects BTC/bitcoin ("commodity-network pair is disabled"). Set WERT_BTC_ENABLED=true to re-enable. */
+export function wertBtcEnabled(): boolean {
+  const v = (process.env.WERT_BTC_ENABLED ?? "").trim().toLowerCase();
+  return v === "1" || v === "true" || v === "yes";
+}
+
+function isBtc(network: NetworkId, assetId: string) {
+  return network === "bitcoin" || assetId.toUpperCase() === "BTC";
+}
+
 export function limits(): Limits {
   const min = Number(process.env.FUND_MIN_USD ?? 10);
   const max = Number(process.env.FUND_MAX_USD ?? 2000);
@@ -35,18 +45,37 @@ export function wertConfig(mode?: string | null) {
   };
 }
 
-/** Amount bounds for one asset: the app bounds, raised to Wert's per-asset card minimum (e.g. $30 for BTC). */
+/** Amount bounds for one asset. Wert's per-asset card minimum (e.g. $30 for BTC) only applies when card checkout is offered. */
 export function assetLimits(asset: AssetDef | null): Limits {
   const l = limits();
-  const min = Math.max(l.min, asset?.wertMinUsd ?? 0);
+  // $30 BTC card minimum only when card checkout is actually offered.
+  const applyCardMin = Boolean(asset?.wertMinUsd) && (asset!.id !== "BTC" || wertBtcEnabled());
+  const min = Math.max(l.min, applyCardMin ? (asset?.wertMinUsd ?? 0) : 0);
   return { min, max: Math.max(min, l.max) };
 }
 
-/** Wert commodity/network for a funding target in the given environment, or null if the card on-ramp can't serve it. */
+/** Wert commodity/network codes for a pair (whether or not we currently offer the button). */
 export function wertTarget(network: NetworkId, assetId: string, env: WertEnv) {
   const asset = getAsset(network, assetId);
   if (!asset) return null;
   const code = env === "production" ? asset.wert : asset.wertSandbox;
   if (!code) return null;
   return { ...code, networkName: getNetwork(network).name, asset };
+}
+
+/** Whether the funding page should offer a card button for this pair in this environment. */
+export function cardOffered(network: NetworkId, assetId: string, env: WertEnv): boolean {
+  if (isBtc(network, assetId) && !wertBtcEnabled()) return false;
+  return wertTarget(network, assetId, env) !== null;
+}
+
+export function btcCardComingSoon(network?: NetworkId | string | null, assetId?: string | null): boolean {
+  if (wertBtcEnabled()) return false;
+  return network === "bitcoin" || (assetId ?? "").toUpperCase() === "BTC";
+}
+
+export function btcFundingCopy(): string {
+  return wertBtcEnabled()
+    ? "Bitcoin can be funded by card (Wert, $30 minimum) or a direct BTC transfer."
+    : "Bitcoin is funded by a direct BTC transfer (QR or BIP-21) for now; card checkout for BTC is coming soon.";
 }

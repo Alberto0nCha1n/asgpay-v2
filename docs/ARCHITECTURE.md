@@ -54,7 +54,7 @@ A Next.js 16 app (App Router, `react` 19). Funding links keep all their state in
 2. The server validates the input, picks the Wert environment, and creates a session at Wert's partner API with `flow_type: "simple_full_restrict"`, `currency: "USD"`, the commodity and network for that environment, and the destination address.
 3. The browser opens the Wert widget with the partner ID and session ID. The widget collects the phone number, KYC and card; Wert delivers the chosen coin on the chosen network to the destination address.
 
-Each network/coin pair has a production and a sandbox Wert code in `lib/assets.ts` (for example `USDC` on `base` in production, Test Token `TT` on `base_sepolia` in sandbox). BTC on `bitcoin` exists only in production (minimum $30); sandbox BTC links show no card checkout.
+Each network/coin pair has a production and a sandbox Wert code in `lib/assets.ts` (for example `USDC` on `base` in production, Test Token `TT` on `base_sepolia` in sandbox). BTC on `bitcoin` exists only in production (minimum $30), but card checkout is off by default (`WERT_BTC_ENABLED`): Wert currently rejects the pair, so Bitcoin links are funded by a direct BTC transfer (QR / BIP-21) and the page shows "card coming soon". Set the flag to re-enable the button after Wert turns the pair on.
 
 ### Sandbox isolation
 

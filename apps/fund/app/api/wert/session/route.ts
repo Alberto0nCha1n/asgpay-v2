@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { validateAmount } from "@/lib/chains";
 import { getAsset } from "@/lib/assets";
-import { assetLimits, wertConfig, wertTarget } from "@/lib/config";
+import { assetLimits, btcCardComingSoon, cardOffered, wertConfig, wertTarget } from "@/lib/config";
 import { resolveTarget } from "@/lib/links";
 import { rateLimit } from "@/lib/rate-limit";
 
@@ -41,8 +41,13 @@ export async function POST(req: NextRequest) {
   if (!amt.ok) return json({ error: amt.error }, 400);
 
   const cfg = wertConfig(body.mode === "sandbox" ? "sandbox" : null);
+  if (btcCardComingSoon(network, asset)) {
+    return json({ error: "Card checkout for BTC is coming soon. Fund this wallet with a direct BTC transfer (QR or BIP-21) instead." }, 400);
+  }
   const target = wertTarget(network, asset, cfg.env);
-  if (!target) return json({ error: cfg.env === "sandbox" ? `Wert's sandbox has no ${asset} on ${network}, so there is no test card checkout for it.` : `Card checkout is not available for ${asset} on ${network}. Use a crypto transfer instead.` }, 400);
+  if (!target || !cardOffered(network, asset, cfg.env)) {
+    return json({ error: cfg.env === "sandbox" ? `Wert's sandbox has no ${asset} on ${network}, so there is no test card checkout for it.` : `Card checkout is not available for ${asset} on ${network}. Use a crypto transfer instead.` }, 400);
+  }
   if (!cfg.configured) return json({ error: "Card payments are not configured on this deployment." }, 503);
 
   let res: Response;

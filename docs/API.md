@@ -26,7 +26,7 @@ Card checkout (Wert) codes per pair, from [Wert's supported coins and blockchain
 | USDT on Ethereum / Polygon | `USDT` on `ethereum` / `polygon` | `TT` on `sepolia` / `amoy` |
 | POL on Polygon | `POL` on `polygon` | `POL` on `amoy` |
 | SOL on Solana | `SOL` on `solana` | `SOL` on `solana` |
-| **BTC on Bitcoin** | `BTC` on `bitcoin`, **minimum $30** ([Wert fiat on-ramp docs](https://docs.wert.io/docs/fiat-onramp)) | **none**: Wert's sandbox has no BTC, so sandbox BTC links show crypto details only |
+| **BTC on Bitcoin** | `BTC` on `bitcoin`, **minimum $30** when card checkout is enabled ([Wert fiat on-ramp docs](https://docs.wert.io/docs/fiat-onramp)). **Not offered yet:** Wert currently rejects this pair (`commodity-network pair is disabled`). Bitcoin links are funded by a direct BTC transfer (QR / BIP-21). Card checkout is coming soon; re-enable with `WERT_BTC_ENABLED=true` after Wert turns the pair on. | **none**: Wert's sandbox has no BTC |
 
 Swaps and bridges are **not** offered by this API. See [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md#dec-1-2026-multichain-and-bitcoin) for what v1 has.
 
@@ -37,7 +37,7 @@ Swaps and bridges are **not** offered by this API. See [DEVELOPMENT_LOG.md](DEVE
 | `toAddress` | Required. Validated for the network: **EVM**: `0x` + 40 hex; all-lowercase or all-uppercase is normalised to EIP-55, mixed case must match its EIP-55 checksum, the zero address is rejected. **Bitcoin**: mainnet only; bech32 (BIP-173) for SegWit v0 `bc1q…`, bech32m (BIP-350) for Taproot `bc1p…`, Base58Check for `1…` and `3…`. Checksums are verified; testnet (`tb1…`, `m…`, `n…`, `2…`) is rejected; upper-case bech32 is accepted and lower-cased. **Solana**: base58 that decodes to 32 bytes. |
 | `toChain` | Optional. One of the networks above (case-insensitive; aliases such as `btc`, `eth`, `mainnet`, `arb`, `matic`, `sol`, chain IDs and CAIP-2 IDs). If omitted, the network is guessed from the address (`0x…` = Base, Bitcoin or Solana formats otherwise). `GET` also accepts `network`. `Stellar` returns `400` (Stellar wallets are funded on fund.asgcard.dev). |
 | `toToken` | Optional. A coin offered on that network (case-insensitive). Default `USDC`, or the network's coin if it has no USDC (BTC on Bitcoin). `ANY` (or `*`) leaves the coin to the payer: the page shows a coin switcher. A coin that the network does not offer (e.g. `BTC` on Base) returns `400`. |
-| `toAmount` | Optional (USD). At most 2 decimals (up to 7 integer digits). Bounds default to **$10 to $2000** (`FUND_MIN_USD` / `FUND_MAX_USD`); for BTC the minimum is raised to Wert's **$30**. If omitted, the payer chooses the amount. |
+| `toAmount` | Optional (USD). At most 2 decimals (up to 7 integer digits). Bounds default to **$10 to $2000** (`FUND_MIN_USD` / `FUND_MAX_USD`). If omitted, the payer chooses the amount. When `WERT_BTC_ENABLED=true`, BTC also has Wert's **$30** card minimum. |
 | `agentName` | Optional. Control characters and `<` `>` are stripped, trimmed, max 64 characters. Defaults to `AI Agent`. |
 | `memo` | Optional. Same sanitising, max 140 characters. |
 | `mode` | Optional. `sandbox` makes the link use the Wert sandbox (test assets, see above) and disables crypto transfers on the page. Any other value is ignored. |
@@ -84,7 +84,7 @@ Response `200`:
 }
 ```
 
-`toChain` is the network's display name and `network` its ID. `cardAvailable` says whether Wert card checkout exists for this pair in the link's mode (false for BTC in sandbox). With `toToken: "ANY"` the response has `assetChoice: "payer"`, `toToken: null` and the URL has no `toToken`.
+`toChain` is the network's display name and `network` its ID. `cardAvailable` says whether Wert card checkout is offered for this pair in the link's mode (false for BTC until `WERT_BTC_ENABLED=true`, and always false for BTC in sandbox). With `toToken: "ANY"` the response has `assetChoice: "payer"`, `toToken: null` and the URL has no `toToken`.
 
 On the page, crypto payments show the address, a QR code and a payment URI: EIP-681 for EVM (ERC-20 `transfer` for tokens, `value` in wei for native coins), BIP-21 for Bitcoin, Solana Pay for Solana. The amount is pre-filled only for stablecoins (USDC, USDT); for volatile coins (BTC, ETH, POL, SOL) the page says "send about $X worth" because there is no price oracle.
 
@@ -111,7 +111,7 @@ Used by the page when someone clicks "Pay with card". It creates a single-use We
 - Same-origin only: a request with a cross-site `Origin` header is rejected with `403`.
 - Body (max 2048 bytes): `toAddress` (validated for the network, as above), `toAmount` (required, validated against the limits for that coin), optional `toChain` and `toToken` (same defaults as links), optional `mode: "sandbox"`.
 - Response `200`: `sessionId`, `requestId`, `partnerId`, `origin`, `env`, `commodity`, `network`.
-- Errors: `400` validation or a pair with no card checkout in that mode (BTC in sandbox), `403` cross-origin, `413`, `429`, `502` when Wert is unreachable or rejects the request, `503` when card payments are not configured on the deployment.
+- Errors: `400` validation, a pair with no card checkout in that mode, or BTC while card checkout is still coming soon; `403` cross-origin, `413`, `429`, `502` when Wert is unreachable or rejects the request, `503` when card payments are not configured on the deployment.
 - `GET` returns `405`.
 
 Wert environments:

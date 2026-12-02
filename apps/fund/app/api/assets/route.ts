@@ -1,5 +1,5 @@
 import { supportedSummary } from "@/lib/assets";
-import { limits, wertConfig } from "@/lib/config";
+import { limits, wertBtcEnabled, wertConfig } from "@/lib/config";
 
 export const dynamic = "force-dynamic";
 
@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export function GET() {
   const l = limits();
   return Response.json(
-    { defaultNetwork: "base", defaultAsset: "USDC", amountUsd: l, cardEnvironment: wertConfig(null).env, networks: supportedSummary(), source: "https://docs.wert.io/docs/supported-coins-and-blockchains" },
+    { defaultNetwork: "base", defaultAsset: "USDC", amountUsd: l, cardEnvironment: wertConfig(null).env, networks: supportedSummary({ btcCard: wertBtcEnabled() }), source: "https://docs.wert.io/docs/supported-coins-and-blockchains" },
     { headers: { "Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=300" } },
   );
 }

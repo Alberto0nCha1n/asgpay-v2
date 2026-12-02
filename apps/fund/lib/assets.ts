@@ -156,21 +156,32 @@ export function parseNetwork(raw: string | null | undefined): ParsedChain {
   return NETWORK_ALIASES[v] ?? null;
 }
 
-/** Public summary of what can be funded (used by /api/assets, docs and MCP). */
-export function supportedSummary() {
+/** Public summary of what can be funded (used by /api/assets, docs and MCP).
+ *  Pass btcCard=true when WERT_BTC_ENABLED is on so BTC card checkout is advertised again. */
+export function supportedSummary(opts?: { btcCard?: boolean }) {
+  const btcCard = opts?.btcCard === true;
   return NETWORKS.map((n) => ({
     network: n.name,
     id: n.id,
     caip2: n.caip2,
     ...(n.chainId ? { chainId: n.chainId } : {}),
     addressFormat: n.addressKind === "evm" ? "0x… (EVM, EIP-55 checksum or lowercase)" : n.addressKind === "bitcoin" ? "Bitcoin mainnet: bc1q… (SegWit), bc1p… (Taproot), 1… or 3…" : "Solana base58 public key",
-    assets: n.assets.map((a) => ({
-      asset: a.id,
-      name: a.name,
-      stable: a.stable,
-      ...(a.contract ? { contract: a.contract } : { native: true }),
-      card: { production: true, sandbox: a.wertSandbox !== null, ...(a.wertMinUsd ? { minUsd: a.wertMinUsd } : {}) },
-      cryptoTransfer: true,
-    })),
+    assets: n.assets.map((a) => {
+      const isBtc = n.id === "bitcoin" || a.id === "BTC";
+      const production = isBtc ? btcCard : a.wert !== null;
+      return {
+        asset: a.id,
+        name: a.name,
+        stable: a.stable,
+        ...(a.contract ? { contract: a.contract } : { native: true }),
+        card: {
+          production,
+          sandbox: a.wertSandbox !== null,
+          ...(isBtc && !btcCard ? { comingSoon: true } : {}),
+          ...(production && a.wertMinUsd ? { minUsd: a.wertMinUsd } : {}),
+        },
+        cryptoTransfer: true,
+      };
+    }),
   }));
 }

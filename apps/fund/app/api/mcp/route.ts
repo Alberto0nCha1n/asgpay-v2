@@ -111,7 +111,7 @@ const handler = createMcpHandler(
         description: "Call before paying. Returns decision allow | deny | require_approval with each gate's result. Only pay on allow. With record=true and the agentToken, an allowed payment is added to the spend ledger (counts toward daily/weekly/monthly limits).",
         inputSchema: z.object({
           policyId: z.string(),
-          amountUsd: z.number().positive(),
+          amountUsd: z.number().min(0.01).max(1_000_000).describe("Amount in USD, at least 0.01 (one cent). Amounts are counted in whole cents, rounded up."),
           recipient: z.string().optional().describe("Address or merchant (domain) being paid"),
           network: NETWORK.optional(),
           asset: ASSET.exclude(["ANY"]).optional(),

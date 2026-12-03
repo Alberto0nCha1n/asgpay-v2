@@ -54,7 +54,7 @@ test("M2: production Wert credentials are refused on Vercel preview/development 
   assert.equal(wertConfig(null).configured, true);
 });
 
-const req = (headers: Record<string, string>, body: unknown = { toAddress: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", toAmount: "25", toToken: "USDC", toChain: "Base", mode: "sandbox" }) =>
+const req = (headers: Record<string, string>, body: unknown = { toAddress: "0x52908400098527886E0F7030069857D2E4169EE7", toAmount: "25", toToken: "USDC", toChain: "Base", mode: "sandbox" }) =>
   new Request("https://asgpay-fund.vercel.app/api/wert/session", { method: "POST", headers: { "content-type": "application/json", host: "asgpay-fund.vercel.app", ...headers }, body: JSON.stringify(body) });
 
 test("M1: sameOriginCheck requires a same-origin Origin (missing / null / foreign / http-on-Vercel rejected)", () => {

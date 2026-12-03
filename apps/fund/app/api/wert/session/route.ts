@@ -4,6 +4,8 @@ import { getAsset } from "@/lib/assets";
 import { assetLimits, btcCardComingSoon, cardOffered, wertConfig, wertTarget } from "@/lib/config";
 import { resolveTarget } from "@/lib/links";
 import { rateLimit } from "@/lib/rate-limit";
+import { readJsonObject } from "@/lib/http";
+import { MAX_BODY } from "@/lib/input-limits";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,14 +27,9 @@ export async function POST(req: NextRequest) {
   const rl = rateLimit(`session:${ip}`);
   if (!rl.ok) return json({ error: "Too many requests. Try again shortly." }, 429, { "Retry-After": String(rl.retryAfter) });
 
-  const len = Number(req.headers.get("content-length") ?? 0);
-  if (len > 2048) return json({ error: "Request too large." }, 413);
-  let body: { toAddress?: unknown; toAmount?: unknown; toToken?: unknown; toChain?: unknown; mode?: unknown };
-  try {
-    body = await req.json();
-  } catch {
-    return json({ error: "Invalid JSON body." }, 400);
-  }
+  const b = await readJsonObject(req, MAX_BODY.wertSession);
+  if (!b.ok) return json({ error: b.error }, b.status);
+  const body = b.body as { toAddress?: unknown; toAmount?: unknown; toToken?: unknown; toChain?: unknown; mode?: unknown };
 
   const t = resolveTarget({ toAddress: body.toAddress, toToken: body.toToken ?? "", toChain: body.toChain ?? "" });
   if (!t.ok) return json({ error: t.error }, 400);

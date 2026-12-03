@@ -9,7 +9,7 @@ export function openApi(base: string) {
   const l = limits();
   const params = [
     { name: "agentName", in: "query", schema: { type: "string", maxLength: 64 }, description: "Display name of the agent being funded" },
-    { name: "toAddress", in: "query", required: true, schema: { type: "string" }, description: "Wallet on the chosen network: 0x… (EVM, EIP-55 or lowercase), Bitcoin mainnet bc1q…/bc1p…/1…/3…, or a Solana base58 address" },
+    { name: "toAddress", in: "query", required: true, schema: { type: "string", maxLength: 128 }, description: "Wallet on the chosen network: 0x… (EVM, EIP-55 or lowercase), Bitcoin mainnet bc1q…/bc1p…/1…/3…, or a Solana base58 address" },
     { name: "toAmount", in: "query", schema: { type: "number", minimum: l.min, maximum: l.max }, description: wertBtcEnabled() ? "USD amount; omit to let the payer choose. Card minimum for BTC is $30 (Wert)." : "USD amount; omit to let the payer choose. Bitcoin is funded by a direct BTC transfer; card checkout for BTC is coming soon." },
     { name: "toToken", in: "query", schema: { type: "string", enum: [...ASSET_IDS, "ANY"], default: "USDC" }, description: "Coin. ANY lets the payer pick a coin on the network. Default USDC (BTC on Bitcoin)." },
     { name: "toChain", in: "query", schema: { type: "string", enum: NETWORK_NAMES, default: "Base" }, description: "Network. Default Base, or guessed from a Bitcoin/Solana address." },

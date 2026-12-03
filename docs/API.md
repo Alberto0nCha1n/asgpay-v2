@@ -34,12 +34,12 @@ Swaps and bridges are **not** offered by this API. See [DEVELOPMENT_LOG.md](DEVE
 
 | Field | Rule |
 |---|---|
-| `toAddress` | Required. Validated for the network: **EVM**: `0x` + 40 hex; all-lowercase or all-uppercase is normalised to EIP-55, mixed case must match its EIP-55 checksum, the zero address is rejected. **Bitcoin**: mainnet only; bech32 (BIP-173) for SegWit v0 `bc1q…`, bech32m (BIP-350) for Taproot `bc1p…`, Base58Check for `1…` and `3…`. Checksums are verified; testnet (`tb1…`, `m…`, `n…`, `2…`) is rejected; upper-case bech32 is accepted and lower-cased. **Solana**: base58 that decodes to 32 bytes. |
+| `toAddress` | Required, at most 128 characters (longer input is rejected before any decoding). Validated for the network: **EVM**: `0x` + 40 hex; all-lowercase or all-uppercase is normalised to EIP-55, mixed case must match its EIP-55 checksum, the zero address is rejected. **Bitcoin**: mainnet only; bech32 (BIP-173) for SegWit v0 `bc1q…`, bech32m (BIP-350) for Taproot `bc1p…`, Base58Check for `1…` and `3…`. Checksums are verified; testnet (`tb1…`, `m…`, `n…`, `2…`) is rejected; upper-case bech32 is accepted and lower-cased. **Solana**: base58 that decodes to 32 bytes. |
 | `toChain` | Optional. One of the networks above (case-insensitive; aliases such as `btc`, `eth`, `mainnet`, `arb`, `matic`, `sol`, chain IDs and CAIP-2 IDs). If omitted, the network is guessed from the address (`0x…` = Base, Bitcoin or Solana formats otherwise). `GET` also accepts `network`. `Stellar` returns `400` (Stellar wallets are funded on fund.asgcard.dev). |
 | `toToken` | Optional. A coin offered on that network (case-insensitive). Default `USDC`, or the network's coin if it has no USDC (BTC on Bitcoin). `ANY` (or `*`) leaves the coin to the payer: the page shows a coin switcher. A coin that the network does not offer (e.g. `BTC` on Base) returns `400`. |
 | `toAmount` | Optional (USD). At most 2 decimals (up to 7 integer digits). Bounds default to **$10 to $2000** (`FUND_MIN_USD` / `FUND_MAX_USD`). If omitted, the payer chooses the amount. When `WERT_BTC_ENABLED=true`, BTC also has Wert's **$30** card minimum. |
-| `agentName` | Optional. Control characters and `<` `>` are stripped, trimmed, max 64 characters. Defaults to `AI Agent`. |
-| `memo` | Optional. Same sanitising, max 140 characters. |
+| `agentName` | Optional. Control characters and `<` `>` are stripped, trimmed. More than 64 characters returns `400`. Defaults to `AI Agent`. |
+| `memo` | Optional. Same sanitising. More than 140 characters returns `400`. |
 | `mode` | Optional. `sandbox` makes the link use the Wert sandbox (test assets, see above) and disables crypto transfers on the page. Any other value is ignored. |
 
 ## `POST /api/links` (also `GET /api/links`)
@@ -192,8 +192,12 @@ Streamable HTTP MCP server (built with `mcp-handler`), server name `asgpay-fund`
 | `update_spend_policy` | `policyId`, `ownerToken`, fields to change | |
 | `check_payment` | `policyId`, `amountUsd`, `recipient?`, `network?`, `asset?`, `record?`, `agentToken?` | Pay only on `allow`. |
 
-On success a tool returns a text block plus `structuredContent`. On a validation error it returns `isError: true` with the message.
+On success a tool returns a text block plus `structuredContent`. On a validation error it returns `isError: true` with the message; unexpected server errors return a generic `Internal error`.
+
+**Request limits:** a POST body may be at most **16 KB** (counted while streaming, whatever `Content-Length` says), and **JSON-RPC batches are not accepted** (send one call per HTTP request); both return a JSON-RPC error (`413` / `400`). Every string argument has a maximum length: addresses 128, `recipient` and recipient list entries 120, `policyId` 64, `ownerToken`/`agentToken` 128, `agentName` 64, `memo` 140.
 
 ## Rate limits
 
-Best-effort, per serverless instance, per client IP: 30 requests per minute for `/api/links` and `/api/mcp` (`LINKS_RATE_LIMIT_PER_MIN`); for policies, 10 per minute to create, 20 to update or delete, 60 to read or check, 60 per minute for `/api/links/qr`, 10 per minute for `/api/wert/session` (`RATE_LIMIT_PER_MIN`). They are not a hard limit across instances; see "Next steps" in [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md) for the planned Vercel Firewall rule.
+Request bodies are capped while streaming (chunked bodies included): `/api/links` 4 KB, `/api/policies` 8 KB, `/api/policies/{id}/check` 4 KB, `/api/wert/session` 2 KB, `/api/mcp` 16 KB; larger bodies get `413`. Over-long policy fields (`agentName` 64, recipients 120, wallet addresses 128) and check fields (`recipient` 120, `memo` 140) get `400`.
+
+Best-effort, per serverless instance, per client IP: 30 requests per minute for `/api/links` and `/api/mcp` (`LINKS_RATE_LIMIT_PER_MIN`); for policies, 10 per minute to create, 20 to update or delete, 60 to read or check, 60 per minute for `/api/links/qr`, 10 per minute for `/api/wert/session` (`RATE_LIMIT_PER_MIN`). They are not a hard limit across instances; the cross-instance limits are Vercel Firewall rules, listed in [security/rate-limits.md](security/rate-limits.md) (applied in the Vercel dashboard or CLI, not from code).

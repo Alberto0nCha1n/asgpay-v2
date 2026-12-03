@@ -41,7 +41,7 @@ A Next.js 16 app (App Router, `react` 19). Funding links keep all their state in
 | `app/openapi.json`, `app/llms.txt`, `app/agents.md` | Machine-readable docs, generated from `lib/docs.ts` with the live limits. |
 | `lib/assets.ts` | Network and coin registry: contracts, CAIP-2 IDs, explorers, Wert codes per pair. Client-safe. |
 | `lib/chains.ts` | Shared validation (EIP-55, Bitcoin bech32/bech32m/Base58Check, Solana base58, amount bounds) and payment URIs (EIP-681, BIP-21, Solana Pay). No secrets. |
-| `lib/policy.ts`, `lib/policy-store.ts` | Spend policies: validation, tokens (hashed), the `@asgcard/pay` `PolicyEngine` checks, the spend ledger, Blob or memory storage. |
+| `lib/policy.ts`, `lib/policy-store.ts` | Spend policies: validation, tokens (hashed), the `@asgcard/pay` `PolicyEngine` checks, the spend ledger, Blob or memory storage (the production Blob store only on `VERCEL_ENV=production`; previews use a separate store or memory). |
 | `app/policy`, `app/api/policies`, `app/api/assets` | Spend-policy page and REST routes; supported networks and coins. |
 | `lib/config.ts` | Wert environment selection and credentials (server only). |
 | `lib/links.ts` | Builds funding links, shared by REST, MCP and the QR route. |

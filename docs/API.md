@@ -140,7 +140,7 @@ An owner sets limits for an agent once; the agent asks before each payment. Limi
 
 > **How it is enforced.** ASG Pay Fund does not move money itself. The policy is enforced when the paying agent (or its ASG Pay wallet) calls `/check` before each payment and only pays on `decision: "allow"`. `record: true` adds the payment to the spend ledger. Funding links (money coming in) are never limited by spend policies. The agent demo in `apps/agent-demo` still uses its own in-session `PolicyEngine` and does not call this API yet.
 
-Storage: a private Vercel Blob store when `BLOB_READ_WRITE_TOKEN` is set (one JSON object per policy, with ETag checks so concurrent writes do not overwrite each other), otherwise in memory (lost on restart; the API reports `storage: "memory"` and the page shows a warning).
+Storage: a private Vercel Blob store (one JSON object per policy, with ETag checks so concurrent writes do not overwrite each other). The production store (`BLOB_READ_WRITE_TOKEN`) is used **only when `VERCEL_ENV=production`**; previews and local dev use a separate store (`PREVIEW_BLOB_READ_WRITE_TOKEN`) or memory, never the production store. In memory, policies are lost on restart; the API reports `storage: "memory"` and the page shows a warning. See [security/environments.md](security/environments.md).
 
 ### Policy fields
 

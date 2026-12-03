@@ -4,7 +4,7 @@
 import { defineState } from "eve/context";
 
 // Local dev only: load project-root .env.local (plain fs path; never new URL(..., import.meta.url)).
-try { if (!process.env.WERT_PARTNER_ID && !process.env.VERCEL) (process as any).loadEnvFile?.([process.env.ASGPAY_ROOT ?? process.cwd(), ".env" + ".local"].join("/")); } catch {}
+try { if (!process.env.WERT_SANDBOX_PARTNER_ID && !process.env.VERCEL) (process as any).loadEnvFile?.([process.env.ASGPAY_ROOT ?? process.cwd(), ".env" + ".local"].join("/")); } catch {}
 
 export const DEMO = process.env.ASGPAY_MODE !== "testnet";
 export const NETWORK: "base-sepolia" | "base" = process.env.ASGPAY_NETWORK === "base" ? "base" : "base-sepolia";

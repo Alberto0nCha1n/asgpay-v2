@@ -58,7 +58,7 @@ Each network/coin pair has a production and a sandbox Wert code in `lib/assets.t
 
 ### Sandbox isolation
 
-A link with `mode=sandbox` always uses the sandbox, even on a production deployment, and the sandbox uses its own credentials (`WERT_SANDBOX_*`). On a production deployment it never falls back to the production key. Crypto transfers are disabled on sandbox links, because the destination is a test wallet.
+A link with `mode=sandbox` always uses the sandbox, even on a production deployment, and the sandbox uses only its own credentials (`WERT_SANDBOX_*`): it never falls back to the production key in any environment. Production credentials are read only when `WERT_ENV=production` and, on Vercel, only on the production deployment (never on previews). The agent demo has no production Wert path at all. See [security/wert.md](security/wert.md). Crypto transfers are disabled on sandbox links, because the destination is a test wallet.
 
 ### Crypto payments
 

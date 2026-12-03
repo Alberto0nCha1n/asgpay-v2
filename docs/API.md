@@ -108,10 +108,10 @@ Same query parameters as `GET /api/links`. Returns the funding link as an `image
 
 Used by the page when someone clicks "Pay with card". It creates a single-use Wert checkout session on the server and returns what the browser needs to open the widget. It is **not** meant for agents.
 
-- Same-origin only: a request with a cross-site `Origin` header is rejected with `403`.
+- Same-origin only: the `Origin` header is **required** and must match the site (HTTPS on Vercel). A missing `Origin`, `Origin: null`, a cross-site `Origin` or `Sec-Fetch-Site` other than `same-origin` is rejected with `403`.
 - Body (max 2048 bytes): `toAddress` (validated for the network, as above), `toAmount` (required, validated against the limits for that coin), optional `toChain` and `toToken` (same defaults as links), optional `mode: "sandbox"`.
 - Response `200`: `sessionId`, `requestId`, `partnerId`, `origin`, `env`, `commodity`, `network`.
-- Errors: `400` validation, a pair with no card checkout in that mode, or BTC while card checkout is still coming soon; `403` cross-origin, `413`, `429`, `502` when Wert is unreachable or rejects the request, `503` when card payments are not configured on the deployment.
+- Errors: `400` validation, a pair with no card checkout in that mode, or BTC while card checkout is still coming soon; `403` cross-origin, `413`, `429`, `502` when Wert is unreachable or rejects the request (with a generic message; details are logged on the server only), `503` when card payments are not configured on the deployment.
 - `GET` returns `405`.
 
 Wert environments:
@@ -120,6 +120,7 @@ Wert environments:
 |---|---|---|
 | Asset | the pair's production code (default `USDC` on `base`) | the pair's sandbox test asset (default `TT` on `base_sepolia`); none for BTC |
 | Widget origin | `https://widget.wert.io` | `https://sandbox.wert.io` |
+| Credentials | `WERT_PARTNER_ID`, `WERT_API_KEY`, only on a production deployment | `WERT_SANDBOX_PARTNER_ID`, `WERT_SANDBOX_API_KEY` only (never the production key) |
 
 ## `GET /api/health`
 

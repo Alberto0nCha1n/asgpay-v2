@@ -26,12 +26,26 @@ export function limits(): Limits {
   return { min: Number.isFinite(min) && min > 0 ? min : 10, max: Number.isFinite(max) && max >= min ? max : 2000 };
 }
 
+/**
+ * Production Wert credentials may only be used on a production deployment. On Vercel previews (VERCEL_ENV=preview)
+ * or `vercel dev` (development) the production key is never read, even if WERT_ENV=production leaks into that
+ * environment. Off Vercel (VERCEL_ENV unset, e.g. local `next start`) WERT_ENV alone decides.
+ */
+function productionWertAllowed(): boolean {
+  const v = process.env.VERCEL_ENV;
+  return !v || v === "production";
+}
+
+/**
+ * Wert credentials for one environment. There is NO fallback between environments (security review M2):
+ * sandbox reads only WERT_SANDBOX_PARTNER_ID / WERT_SANDBOX_API_KEY, production reads only WERT_PARTNER_ID /
+ * WERT_API_KEY. Missing credentials mean `configured: false` (card checkout is refused), never the other key.
+ */
 export function wertConfig(mode?: string | null) {
   const env = wertEnv(mode);
-  const prodEnv = process.env.WERT_ENV === "production";
-  // On a production deployment the sandbox uses its own vars and never falls back to the production key.
-  const partnerId = (env === "sandbox" && prodEnv ? process.env.WERT_SANDBOX_PARTNER_ID : env === "sandbox" ? process.env.WERT_SANDBOX_PARTNER_ID ?? process.env.WERT_PARTNER_ID : process.env.WERT_PARTNER_ID)?.trim();
-  const apiKey = (env === "sandbox" && prodEnv ? process.env.WERT_SANDBOX_API_KEY : env === "sandbox" ? process.env.WERT_SANDBOX_API_KEY ?? process.env.WERT_API_KEY : process.env.WERT_API_KEY)?.trim();
+  const prodAllowed = env === "production" && productionWertAllowed();
+  const partnerId = (env === "sandbox" ? process.env.WERT_SANDBOX_PARTNER_ID : prodAllowed ? process.env.WERT_PARTNER_ID : undefined)?.trim();
+  const apiKey = (env === "sandbox" ? process.env.WERT_SANDBOX_API_KEY : prodAllowed ? process.env.WERT_API_KEY : undefined)?.trim();
   return {
     env,
     configured: Boolean(partnerId && apiKey),

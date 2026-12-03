@@ -17,7 +17,8 @@
     "build:web": "next build apps/web",
     "mock402": "node scripts/mock-402.mjs",
     "demo:web": "ASGPAY_SCRIPTED_MODEL=1 next dev apps/web -p 3000",
-    "demo:chat": "node scripts/demo-chat.mjs"
+    "demo:chat": "node scripts/demo-chat.mjs",
+    "test": "node --disable-warning=ExperimentalWarning --test 'tests/**/*.test.ts'"
   },
   "dependencies": {
     "@asgcard/pay": "^0.3.0",

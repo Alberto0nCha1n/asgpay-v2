@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 
-export function WertButton({ partnerId, sessionId, sandbox }: { partnerId: string; sessionId: string; sandbox: boolean }) {
+// Always the Wert SANDBOX widget: this demo never opens production checkout.
+export function WertButton({ partnerId, sessionId }: { partnerId: string; sessionId: string }) {
   const [status, setStatus] = useState("");
   return (
     <div>
@@ -12,7 +13,7 @@ export function WertButton({ partnerId, sessionId, sandbox }: { partnerId: strin
           const w = new WertWidget({
             partner_id: partnerId,
             session_id: sessionId,
-            ...(sandbox ? { origin: "https://sandbox.wert.io" } : {}),
+            origin: "https://sandbox.wert.io",
             listeners: { loaded: () => setStatus("Wert widget loaded"), close: () => setStatus("Closed") },
           } as any);
           w.open();

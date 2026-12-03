@@ -1,6 +1,6 @@
 import "server-only";
 import type { Limits } from "./chains";
-import { getAsset, getNetwork, type AssetDef, type NetworkId } from "./assets";
+import { NETWORKS, getAsset, getNetwork, type AssetDef, type NetworkId } from "./assets";
 
 export type WertEnv = "sandbox" | "production";
 
@@ -77,10 +77,36 @@ export function wertTarget(network: NetworkId, assetId: string, env: WertEnv) {
   return { ...code, networkName: getNetwork(network).name, asset };
 }
 
+/**
+ * Production card checkout is offered only for pairs verified end-to-end (`wertProductionVerified`, today USDC on
+ * Base) plus pairs Alberto enables after verifying them: WERT_PRODUCTION_PAIRS="ethereum:USDC,base:ETH"
+ * (network id : asset), and BTC via WERT_BTC_ENABLED. Security review L7: never claim more than was verified.
+ */
+export function productionCardEnabled(network: NetworkId, assetId: string): boolean {
+  const asset = getAsset(network, assetId);
+  if (!asset) return false;
+  if (isBtc(network, asset.id)) return wertBtcEnabled();
+  if (asset.wertProductionVerified) return true;
+  const extra = (process.env.WERT_PRODUCTION_PAIRS ?? "").split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+  return extra.includes(`${network}:${asset.id.toLowerCase()}`);
+}
+
 /** Whether the funding page should offer a card button for this pair in this environment. */
 export function cardOffered(network: NetworkId, assetId: string, env: WertEnv): boolean {
   if (isBtc(network, assetId) && !wertBtcEnabled()) return false;
+  if (env === "production" && !productionCardEnabled(network, assetId)) return false;
   return wertTarget(network, assetId, env) !== null;
+}
+
+/** "USDC on Base" style list of pairs with production card checkout (for docs and tool descriptions). */
+export function productionCardPairsText(): string {
+  const pairs = NETWORKS.flatMap((n) => n.assets.filter((a) => productionCardEnabled(n.id, a.id)).map((a) => `${a.id} on ${n.name}`));
+  return pairs.length ? pairs.join(", ") : "none";
+}
+
+/** One sentence on how non-BTC coins can be paid, matching what the code offers. */
+export function cardFundingCopy(): string {
+  return `Card checkout (Wert) is available for ${productionCardPairsText()}; every coin can be paid by a direct crypto transfer.`;
 }
 
 export function btcCardComingSoon(network?: NetworkId | string | null, assetId?: string | null): boolean {

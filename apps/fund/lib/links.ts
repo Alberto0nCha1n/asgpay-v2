@@ -3,9 +3,11 @@ import { guessAddressKind, sanitizeAgentName, validateAddressFor, validateAmount
 import { DEFAULT_ASSET, DEFAULT_NETWORK, getAsset, getNetwork, parseNetwork, type AssetId, type NetworkId } from "./assets";
 import { assetLimits, cardOffered, wertEnv } from "./config";
 import { MAX_LEN, tooLong } from "./input-limits";
+import { blockedDestination } from "./destinations";
+import { labelProblem } from "./labels";
 
 export const VERIFY_NOTE =
-  "Stateless link: the destination address and amount are in the URL. Anyone can create a link to any address, so the payer must verify the address belongs to the agent they intend to fund before paying.";
+  "Stateless link: the destination address and amount are in the URL. Anyone can create a link to any address, and agentName and memo are set by the link creator and are not verified, so the payer must verify the address belongs to the agent they intend to fund before paying.";
 
 export function sanitizeMemo(raw: unknown) {
   if (typeof raw !== "string") return "";
@@ -53,6 +55,9 @@ export function resolveTarget(input: { toAddress?: unknown; toToken?: unknown; t
   if (!asset) return { ok: false, error: `${assetId.slice(0, 12)} is not supported on ${net.name}. Supported on ${net.name}: ${net.assets.map((a) => a.id).join(", ")}.` };
   const addr = validateAddressFor(net.addressKind, address);
   if (!addr.ok) return { ok: false, error: net.addressKind === "evm" ? addr.error.replace("EVM address", `${net.name} address`) : addr.error };
+  // Token contracts, burn addresses and system programs can never be a funding destination (M4).
+  const blocked = blockedDestination(network, addr.address);
+  if (blocked) return { ok: false, error: blocked };
   return { ok: true, target: { network, asset: asset.id, address: addr.address, assetFixed } };
 }
 
@@ -98,6 +103,9 @@ export function buildFundingLink(input: LinkInput, origin: string): LinkResult {
   }
   const agentName = sanitizeAgentName(typeof input.agentName === "string" ? input.agentName : "");
   const memo = sanitizeMemo(input.memo);
+  // Labels are unverified: no brand impersonation (ASG Pay, Wert, Vercel) and no links (M4).
+  const labelErr = labelProblem("agentName", agentName) ?? labelProblem("memo", memo);
+  if (labelErr) return { ok: false, error: labelErr };
   const sandbox = input.mode === "sandbox";
   const env = wertEnv(sandbox ? "sandbox" : null);
   const qs = new URLSearchParams({ agentName, toAddress: address });

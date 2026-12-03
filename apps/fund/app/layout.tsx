@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "ASG Pay · Fund an agent",
-  description: "Fund an AI agent's wallet in Bitcoin (direct BTC transfer; card coming soon) or in USDC, ETH, SOL and more by card (Wert) or crypto. Set its spend policy.",
+  description: "Fund an AI agent's wallet in Bitcoin, USDC, ETH, SOL and more by crypto transfer, or USDC on Base by card (Wert). Set its spend policy.",
   robots: { index: false },
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#0b0d12" };

@@ -62,7 +62,8 @@ test("length cap is just above real addresses: valid addresses still pass, 129 c
 });
 
 test("links: over-long agentName / memo / toChain are rejected, not silently truncated", () => {
-  const base = { toAddress: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", toChain: "base" };
+  // Ordinary wallet (not a token contract): 0x8335…02913 is USDC on Base and is refused as a destination (M4).
+  const base = { toAddress: "0x52908400098527886E0F7030069857D2E4169EE7", toChain: "base" };
   assert.equal(buildFundingLink({ ...base, agentName: "a".repeat(65) }, "http://x").ok, false);
   assert.equal(buildFundingLink({ ...base, memo: "m".repeat(141) }, "http://x").ok, false);
   assert.equal(buildFundingLink({ ...base, toChain: "b".repeat(41) }, "http://x").ok, false);

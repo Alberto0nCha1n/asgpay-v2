@@ -6,7 +6,7 @@ This monorepo holds the two apps built for the ASG Pay v2 demo at **AWS re:Inven
 
 | App | What it is | Live |
 |---|---|---|
-| [`apps/fund`](apps/fund) | **ASG Pay Fund**: shareable funding links for an agent wallet on Base, Bitcoin, Ethereum, Arbitrum, Polygon or Solana. Pay by card (Wert on-ramp) or send crypto; Bitcoin is a direct BTC transfer for now (card coming soon). Agent spend policies. REST API, MCP server and agent docs included. | https://asgpay-fund.vercel.app |
+| [`apps/fund`](apps/fund) | **ASG Pay Fund**: shareable funding links for an agent wallet on Base, Bitcoin, Ethereum, Arbitrum, Polygon or Solana. Send crypto, or pay by card (Wert on-ramp) for USDC on Base; Bitcoin is a direct BTC transfer for now (card coming soon). Agent spend policies. REST API, MCP server and agent docs included. | https://asgpay-fund.vercel.app |
 | [`apps/agent-demo`](apps/agent-demo) | **ASG Pay agent demo**: an eve agent with a wallet, a virtual card, a spending policy and x402 (HTTP 402) payments. Sandbox only, scripted model. | https://asgpay-v2-demo.vercel.app |
 
 More: [pay.asgcard.dev](https://pay.asgcard.dev) · [`@asgcard/pay`](https://www.npmjs.com/package/@asgcard/pay) · [fund.asgcard.dev](https://fund.asgcard.dev) (Stellar links)
@@ -80,7 +80,8 @@ curl -s -X POST https://asgpay-fund.vercel.app/api/links \
 
 - **No secrets in this repo.** Configuration is read from environment variables; only `.env.example` files with empty placeholders are committed. The Wert partner ID is public but is still kept in an environment variable.
 - **Sandbox vs production.** The demo is sandbox only: its wallet is an ephemeral test wallet and its funding links always use `mode=sandbox` (Wert's test token on Base Sepolia). Production funding uses USDC on Base and real card charges. A sandbox link never uses production credentials.
-- **Stateless links.** Anyone can create a link to any address, so a payer must verify that the address belongs to the agent they mean to fund. The UI and the API both say so.
+- **Stateless links.** Anyone can create a link to any address, so a payer must verify that the address belongs to the agent they mean to fund. The UI and the API both say so. Token contracts and burn addresses are refused, and `agentName` / `memo` are shown as unverified and may not use ASG Pay or partner names (see [docs/security/payer-safety.md](docs/security/payer-safety.md)).
+- **Security headers.** Both apps send a per-request nonce CSP (`frame-ancestors 'none'`, only the Wert widget may be framed), `nosniff`, `Referrer-Policy` and HSTS. See [docs/SECURITY.md](docs/SECURITY.md).
 - **Never send real funds to a demo or sandbox wallet.**
 - **Spend policies** are enforced only when the paying agent or wallet calls the check endpoint; ASG Pay Fund does not move money itself. Policy tokens are shown once and stored hashed.
 - Rate limits in the code are best effort, per serverless instance.

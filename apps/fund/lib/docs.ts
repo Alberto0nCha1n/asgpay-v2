@@ -1,6 +1,6 @@
 import "server-only";
 import { NETWORKS } from "./assets";
-import { btcFundingCopy, limits, wertBtcEnabled } from "./config";
+import { btcFundingCopy, cardFundingCopy, limits, wertBtcEnabled } from "./config";
 
 const NETWORK_NAMES = NETWORKS.map((n) => n.name);
 const ASSET_IDS = [...new Set(NETWORKS.flatMap((n) => n.assets.map((a) => a.id)))];
@@ -8,12 +8,12 @@ const ASSET_IDS = [...new Set(NETWORKS.flatMap((n) => n.assets.map((a) => a.id))
 export function openApi(base: string) {
   const l = limits();
   const params = [
-    { name: "agentName", in: "query", schema: { type: "string", maxLength: 64 }, description: "Display name of the agent being funded" },
+    { name: "agentName", in: "query", schema: { type: "string", maxLength: 64 }, description: "Display name of the agent being funded. Shown to the payer as unverified. Must not mention ASG Pay, ASG, Wert or Vercel or contain a URL (400)." },
     { name: "toAddress", in: "query", required: true, schema: { type: "string", maxLength: 128 }, description: "Wallet on the chosen network: 0x… (EVM, EIP-55 or lowercase), Bitcoin mainnet bc1q…/bc1p…/1…/3…, or a Solana base58 address" },
     { name: "toAmount", in: "query", schema: { type: "number", minimum: l.min, maximum: l.max }, description: wertBtcEnabled() ? "USD amount; omit to let the payer choose. Card minimum for BTC is $30 (Wert)." : "USD amount; omit to let the payer choose. Bitcoin is funded by a direct BTC transfer; card checkout for BTC is coming soon." },
     { name: "toToken", in: "query", schema: { type: "string", enum: [...ASSET_IDS, "ANY"], default: "USDC" }, description: "Coin. ANY lets the payer pick a coin on the network. Default USDC (BTC on Bitcoin)." },
     { name: "toChain", in: "query", schema: { type: "string", enum: NETWORK_NAMES, default: "Base" }, description: "Network. Default Base, or guessed from a Bitcoin/Solana address." },
-    { name: "memo", in: "query", schema: { type: "string", maxLength: 140 }, description: "Note shown to the payer" },
+    { name: "memo", in: "query", schema: { type: "string", maxLength: 140 }, description: "Note shown to the payer. Shown to the payer as unverified. Must not mention ASG Pay, ASG, Wert or Vercel or contain a URL (400)." },
     { name: "mode", in: "query", schema: { type: "string", enum: ["sandbox"] }, description: "Wert sandbox test checkout; crypto transfers disabled" },
   ];
   const link = {
@@ -63,7 +63,7 @@ export function openApi(base: string) {
       title: "ASG Pay funding links and spend policies",
       version: "0.3.0",
       description:
-        `Create stateless links that let a human or another agent fund a wallet in Bitcoin, or USDC/ETH/USDT/POL/SOL on Base, Ethereum, Arbitrum, Polygon or Solana. ${btcFundingCopy()} Other coins can be paid by card (Wert) or a direct crypto transfer. Create spend policies and check payments against them. Funding links need no auth; payers should verify the address.`,
+        `Create stateless links that let a human or another agent fund a wallet in Bitcoin, or USDC/ETH/USDT/POL/SOL on Base, Ethereum, Arbitrum, Polygon or Solana. ${btcFundingCopy()} ${cardFundingCopy()} Create spend policies and check payments against them. Funding links need no auth; payers should verify the address.`,
     },
     servers: [{ url: base }],
     components: { securitySchemes: { bearerAuth: { type: "http", scheme: "bearer", description: "Policy ownerToken (manage) or agentToken (record spends)" } } },
@@ -114,10 +114,11 @@ export function agentsMd(base: string) {
   const nets = NETWORKS.map((n) => `- **${n.name}**: ${n.assets.map((a) => a.id).join(", ")}`).join("\n");
   return `# ASG Pay for agents: funding links and spend policies
 
-Get funded by a human or another agent in **Bitcoin** or in USDC, ETH, USDT, POL and SOL on the network you use: create a link and share it. ${btcFundingCopy()} Other coins can be paid by card (Wert) or a direct crypto transfer. Then set a spend policy so you only spend what your owner allows.
+Get funded by a human or another agent in **Bitcoin** or in USDC, ETH, USDT, POL and SOL on the network you use: create a link and share it. ${btcFundingCopy()} ${cardFundingCopy()} Then set a spend policy so you only spend what your owner allows.
 
 - Funding links are stateless: no account, no API key, no database. The link encodes the network, coin, destination and amount.
 - Funds can only go to the \`toAddress\` you pass. **Payers: verify the address belongs to the agent you mean to fund.**
+- Token contracts, burn addresses and system programs are refused as \`toAddress\`. \`agentName\` and \`memo\` are shown to the payer as unverified and may not mention ASG Pay, ASG, Wert or Vercel or contain links.
 - Amount bounds: $${l.min}–$${l.max} USD.
 
 ## Networks and coins

@@ -46,7 +46,9 @@ A Next.js 16 app (App Router, `react` 19). Funding links keep all their state in
 | `lib/config.ts` | Wert environment selection and credentials (server only). |
 | `lib/links.ts` | Builds funding links, shared by REST, MCP and the QR route. |
 | `lib/rate-limit.ts` | Best-effort sliding-window limiter per instance. |
-| `next.config.ts` | Security headers (HSTS, `X-Frame-Options: DENY`, `nosniff`, referrer and permissions policies). |
+| `next.config.ts` | Security headers (HSTS, `X-Frame-Options: DENY`, `nosniff`, referrer and permissions policies; a deny-all CSP on API routes). |
+| `proxy.ts`, `lib/csp.ts` | Per-request nonce Content-Security-Policy for HTML pages (frames only the Wert widget, `frame-ancestors 'none'`). |
+| `lib/destinations.ts`, `lib/labels.ts` | Refused destinations (token contracts, burn and system addresses) and rules for the unverified `agentName` / `memo` labels. |
 
 ### Card payments (Wert)
 
@@ -54,7 +56,7 @@ A Next.js 16 app (App Router, `react` 19). Funding links keep all their state in
 2. The server validates the input, picks the Wert environment, and creates a session at Wert's partner API with `flow_type: "simple_full_restrict"`, `currency: "USD"`, the commodity and network for that environment, and the destination address.
 3. The browser opens the Wert widget with the partner ID and session ID. The widget collects the phone number, KYC and card; Wert delivers the chosen coin on the chosen network to the destination address.
 
-Each network/coin pair has a production and a sandbox Wert code in `lib/assets.ts` (for example `USDC` on `base` in production, Test Token `TT` on `base_sepolia` in sandbox). BTC on `bitcoin` exists only in production (minimum $30), but card checkout is off by default (`WERT_BTC_ENABLED`): Wert currently rejects the pair, so Bitcoin links are funded by a direct BTC transfer (QR / BIP-21) and the page shows "card coming soon". Set the flag to re-enable the button after Wert turns the pair on.
+Production card checkout is offered only for verified pairs (USDC on Base, `wertProductionVerified`) plus any listed in `WERT_PRODUCTION_PAIRS`; `productionCardEnabled` in `lib/config.ts` is the single source for the page, `/api/assets`, MCP and docs. Each network/coin pair has a production and a sandbox Wert code in `lib/assets.ts` (for example `USDC` on `base` in production, Test Token `TT` on `base_sepolia` in sandbox). BTC on `bitcoin` exists only in production (minimum $30), but card checkout is off by default (`WERT_BTC_ENABLED`): Wert currently rejects the pair, so Bitcoin links are funded by a direct BTC transfer (QR / BIP-21) and the page shows "card coming soon". Set the flag to re-enable the button after Wert turns the pair on.
 
 ### Sandbox isolation
 

@@ -17,7 +17,7 @@ Since API version 0.3.0 a link can target any of these. The default is still **U
 | `Polygon` (`eip155:137`) | `USDC`, `POL`, `USDT` | `0x` EVM |
 | `Solana` (`solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`) | `USDC`, `SOL` | base58 public key |
 
-Card checkout (Wert) codes per pair, from [Wert's supported coins and blockchains](https://docs.wert.io/docs/supported-coins-and-blockchains):
+Production card checkout is **offered only for USDC on Base** (verified end to end); the other pairs below are crypto-transfer only in production until they are verified and listed in `WERT_PRODUCTION_PAIRS`. Wert codes per pair, from [Wert's supported coins and blockchains](https://docs.wert.io/docs/supported-coins-and-blockchains):
 
 | Pair | Wert production | Wert sandbox (test assets only) |
 |---|---|---|
@@ -34,12 +34,12 @@ Swaps and bridges are **not** offered by this API. See [DEVELOPMENT_LOG.md](DEVE
 
 | Field | Rule |
 |---|---|
-| `toAddress` | Required, at most 128 characters (longer input is rejected before any decoding). Validated for the network: **EVM**: `0x` + 40 hex; all-lowercase or all-uppercase is normalised to EIP-55, mixed case must match its EIP-55 checksum, the zero address is rejected. **Bitcoin**: mainnet only; bech32 (BIP-173) for SegWit v0 `bc1q…`, bech32m (BIP-350) for Taproot `bc1p…`, Base58Check for `1…` and `3…`. Checksums are verified; testnet (`tb1…`, `m…`, `n…`, `2…`) is rejected; upper-case bech32 is accepted and lower-cased. **Solana**: base58 that decodes to 32 bytes. |
+| `toAddress` | Required, at most 128 characters (longer input is rejected before any decoding). Token contracts, burn addresses and system programs are refused (see [security/payer-safety.md](security/payer-safety.md)). Validated for the network: **EVM**: `0x` + 40 hex; all-lowercase or all-uppercase is normalised to EIP-55, mixed case must match its EIP-55 checksum, the zero address is rejected. **Bitcoin**: mainnet only; bech32 (BIP-173) for SegWit v0 `bc1q…`, bech32m (BIP-350) for Taproot `bc1p…`, Base58Check for `1…` and `3…`. Checksums are verified; testnet (`tb1…`, `m…`, `n…`, `2…`) is rejected; upper-case bech32 is accepted and lower-cased. **Solana**: base58 that decodes to 32 bytes. |
 | `toChain` | Optional. One of the networks above (case-insensitive; aliases such as `btc`, `eth`, `mainnet`, `arb`, `matic`, `sol`, chain IDs and CAIP-2 IDs). If omitted, the network is guessed from the address (`0x…` = Base, Bitcoin or Solana formats otherwise). `GET` also accepts `network`. `Stellar` returns `400` (Stellar wallets are funded on fund.asgcard.dev). |
 | `toToken` | Optional. A coin offered on that network (case-insensitive). Default `USDC`, or the network's coin if it has no USDC (BTC on Bitcoin). `ANY` (or `*`) leaves the coin to the payer: the page shows a coin switcher. A coin that the network does not offer (e.g. `BTC` on Base) returns `400`. |
 | `toAmount` | Optional (USD). At most 2 decimals (up to 7 integer digits). Bounds default to **$10 to $2000** (`FUND_MIN_USD` / `FUND_MAX_USD`). If omitted, the payer chooses the amount. When `WERT_BTC_ENABLED=true`, BTC also has Wert's **$30** card minimum. |
-| `agentName` | Optional. Control characters and `<` `>` are stripped, trimmed. More than 64 characters returns `400`. Defaults to `AI Agent`. |
-| `memo` | Optional. Same sanitising. More than 140 characters returns `400`. |
+| `agentName` | Optional. Control characters and `<` `>` are stripped, trimmed, max 64 characters. Defaults to `AI Agent`. **Not verified:** the page shows it as unverified. Refused (`400`) if it mentions ASG Pay / ASG / Wert / Vercel (look-alikes included) or contains a URL or domain. |
+| `memo` | Optional. Same sanitising and rules, max 140 characters. Shown to the payer as an unverified note. |
 | `mode` | Optional. `sandbox` makes the link use the Wert sandbox (test assets, see above) and disables crypto transfers on the page. Any other value is ignored. |
 
 ## `POST /api/links` (also `GET /api/links`)
@@ -84,7 +84,7 @@ Response `200`:
 }
 ```
 
-`toChain` is the network's display name and `network` its ID. `cardAvailable` says whether Wert card checkout is offered for this pair in the link's mode (false for BTC until `WERT_BTC_ENABLED=true`, and always false for BTC in sandbox). With `toToken: "ANY"` the response has `assetChoice: "payer"`, `toToken: null` and the URL has no `toToken`.
+`toChain` is the network's display name and `network` its ID. `cardAvailable` says whether Wert card checkout is offered for this pair in the link's mode. In production it is true only for verified pairs (today **USDC on Base**) and pairs listed in `WERT_PRODUCTION_PAIRS`; BTC needs `WERT_BTC_ENABLED=true`. In sandbox it is true wherever Wert has a test asset (never for BTC). With `toToken: "ANY"` the response has `assetChoice: "payer"`, `toToken: null` and the URL has no `toToken`.
 
 On the page, crypto payments show the address, a QR code and a payment URI: EIP-681 for EVM (ERC-20 `transfer` for tokens, `value` in wei for native coins), BIP-21 for Bitcoin, Solana Pay for Solana. The amount is pre-filled only for stablecoins (USDC, USDT); for volatile coins (BTC, ETH, POL, SOL) the page says "send about $X worth" because there is no price oracle.
 
@@ -98,7 +98,7 @@ CORS is open (`Access-Control-Allow-Origin: *`) so browser-based agents can call
 
 ## `GET /api/assets`
 
-The supported networks and coins as JSON: `defaultNetwork`, `defaultAsset`, `amountUsd` (bounds), `cardEnvironment`, and per network its `caip2`, address format and coins (contract or mint, whether card checkout exists in production and sandbox, Wert minimum).
+The supported networks and coins as JSON: `defaultNetwork`, `defaultAsset`, `amountUsd` (bounds), `cardEnvironment`, and per network its `caip2`, address format and coins (contract or mint, `card.production` / `card.sandbox`: whether card checkout is actually offered, `card.productionVerified`, Wert minimum). `card.production` is true only for USDC on Base unless more pairs are enabled with `WERT_PRODUCTION_PAIRS`.
 
 ## `GET /api/links/qr`
 

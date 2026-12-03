@@ -11,7 +11,7 @@ Drop-in compatible with fund.asgcard.dev links:
 - `mode=sandbox`: forces the Wert sandbox (test assets; no BTC) and disables crypto transfers. Use for demo/test wallets.
 - `toAmount`: USD, bounded by `FUND_MIN_USD`/`FUND_MAX_USD` (defaults 10–2000). When `WERT_BTC_ENABLED=true`, BTC also has Wert's $30 card minimum.
 
-Pay with card: `POST /api/wert/session` creates a single-use Wert session server-side (`flow_type: simple_full_restrict`, the pair's Wert commodity and network) and the client opens `@wert-io/widget-initializer`. **Bitcoin:** funded by a direct BTC transfer (QR / BIP-21) for now; card checkout is coming soon (re-enable with `WERT_BTC_ENABLED=true` after Wert turns the pair on).
+Pay with card (production: USDC on Base only, plus pairs listed in `WERT_PRODUCTION_PAIRS` after they are verified): `POST /api/wert/session` creates a single-use Wert session server-side (`flow_type: simple_full_restrict`, the pair's Wert commodity and network) and the client opens `@wert-io/widget-initializer`. **Bitcoin:** funded by a direct BTC transfer (QR / BIP-21) for now; card checkout is coming soon (re-enable with `WERT_BTC_ENABLED=true` after Wert turns the pair on).
 Pay with crypto: address, QR and a payment URI (EIP-681, BIP-21 or Solana Pay).
 
 Spend policies: `/policy` page, `/api/policies` REST routes and MCP tools. Checks use the `@asgcard/pay` `PolicyEngine` (fail-closed). Enforced when the agent calls `/api/policies/{id}/check` before paying.

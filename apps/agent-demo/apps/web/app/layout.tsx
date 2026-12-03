@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Geist, Geist_Mono } from "next/font/google";
 import type { ReactNode } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -24,7 +25,9 @@ export const metadata: Metadata = {
   description: "A Next.js starter for eve agents with AI Elements.",
 };
 
-export default function RootLayout({ children }: { readonly children: ReactNode }) {
+export default async function RootLayout({ children }: { readonly children: ReactNode }) {
+  // Render per request so Next.js can put the CSP nonce from proxy.ts on its scripts (security review M7).
+  await connection();
   return (
     <html className={cn(sans.variable, mono.variable)} lang="en">
       <body>
